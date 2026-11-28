@@ -10,6 +10,7 @@ import android.os.SystemClock
 import helium314.keyboard.ShadowInputMethodManager2
 import helium314.keyboard.ShadowInputMethodService
 import helium314.keyboard.ShadowLocaleManagerCompat
+import helium314.keyboard.latin.ClipboardHistoryManager
 import helium314.keyboard.latin.LatinIME
 import helium314.keyboard.latin.ShadowFacilitator2
 import helium314.keyboard.latin.ShadowKeyboardSwitcher
@@ -115,7 +116,7 @@ class CanaryAtRestTest {
         assertFalse(encrypted.exists()) // nothing before the copy
         for (canary in listOf(latin, cyrillic)) {
             clipboard.setPrimaryClip(clip("copied in an app $canary"))
-            shadowOf(Looper.getMainLooper()).idle()
+            shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(ClipboardHistoryManager.SETTLE_MILLIS)) // a copy waits for its field to settle (ClipboardSettleTest)
         }
         // positive controls: the service stored both copies and its own history shows them
         assertTrue(encrypted.isFile)
@@ -147,7 +148,7 @@ class CanaryAtRestTest {
     @Test fun lockingTheScreenStopsTheServiceFromStoringUntilTheUserIsPresent() = withKeyboard { ime, ctx ->
         val clipboard = ctx.getSystemService(ClipboardManager::class.java)
         val encrypted = File(ctx.noBackupFilesDir, "taen/clipboard.enc")
-        fun copy(text: String) { clipboard.setPrimaryClip(clip(text)); shadowOf(Looper.getMainLooper()).idle() }
+        fun copy(text: String) { clipboard.setPrimaryClip(clip(text)); shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(ClipboardHistoryManager.SETTLE_MILLIS)) }
         fun send(action: String) { ctx.sendBroadcast(Intent(action)); shadowOf(Looper.getMainLooper()).idle() }
 
         copy("before the lock $latin")

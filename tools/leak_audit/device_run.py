@@ -27,6 +27,7 @@ HELPER = helper_build.PACKAGE
 HELPER_ACTIVITY = HELPER + "/taen.audit.FieldActivity"
 LAUNCH_FLAGS = "-f 0x10008000"  # NEW_TASK | CLEAR_TASK: a fresh helper task every time
 ORIGINAL_IME = "com.android.inputmethod.latin/.LatinIME"
+CLIP_SETTLE_WAIT = 3.5  # seconds after a copy: the keyboard keeps a copy ClipboardHistoryManager.SETTLE_MILLIS (1.5 s) before it stores it
 
 
 def load_device_scan(root):
@@ -123,6 +124,40 @@ class Run:
                 time.sleep(1)
             time.sleep(0.8)
             self.normalize_keyboard()
+
+    INPUT_TYPES = {"normal": 0x1, "password": 0x81}  # the inputType of the helper's fields (FieldActivity)
+
+    def field_attached(self, focus, timeout=20, **extras):
+        """Opens the helper's field in a NEW process and returns when the keyboard service itself has started its input there (its own state in
+        dumpsys input_method: process, input type and package), so what follows happens with the keyboard attached, however long that took. The
+        wait that this replaces was a fixed number of seconds. A keyboard that does not attach in `timeout` seconds raises (the check is a GAP, never a PASS)."""
+        d = self.dev
+        d.sh("am force-stop %s" % HELPER)
+        time.sleep(1)
+        self.field(focus, **extras)
+        pids = d.sh("pidof %s" % HELPER).split()
+        if not pids or not pids[0].isdigit():
+            raise RuntimeError("the helper has no process after it was started")
+        pid, want = int(pids[0]), self.INPUT_TYPES[focus]
+        end = time.time() + timeout
+        state = None
+        while time.time() < end:
+            state = dc.ime_input_state(d.sh("dumpsys input_method", timeout=30))
+            if dc.keyboard_started_in(state, HELPER, pid, want):
+                return
+            time.sleep(0.3)
+        raise RuntimeError("the keyboard did not start its input in the helper's %s field within %d s (keyboard state: %s)" % (focus, timeout, state))
+
+    def copy_in_field(self, text, sensitive=False):
+        """The helper puts `text` on the clipboard now (it is in front with its field focused). Raises when the helper did not do it."""
+        d = self.dev
+        before = d.adb("logcat", "-d", "-s", "AuditHelper:I").stdout.decode(errors="replace").count("clip set")
+        d.sh("am broadcast -a taen.audit.COPY -p %s --es copy '%s' --ez sensitive %s" % (HELPER, text, "true" if sensitive else "false"))
+        for _ in range(10):
+            time.sleep(0.5)
+            if d.adb("logcat", "-d", "-s", "AuditHelper:I").stdout.decode(errors="replace").count("clip set") > before:
+                return
+        raise RuntimeError("the helper did not put the text on the clipboard after the command")
 
     def normalize_keyboard(self):
         """The keyboard remembers the clipboard view and the open toolbar across fields: back to the plain letter keys with the suggestion strip."""
@@ -366,8 +401,9 @@ class Run:
         d = self.dev
         found = {}
         for key, focus, sens in (("clip_normal", "normal", False), ("clip_sensitive", "normal", True), ("clip_password", "password", False)):
-            self.field(focus, copy=CANARIES[key], sensitive=sens, delay=7000)  # long enough for the keyboard to start input in the new field
-            time.sleep(6.0)
+            self.field_attached(focus)  # the copy comes when the keyboard has started its input there, not after a fixed wait
+            self.copy_in_field(CANARIES[key], sensitive=sens)
+            time.sleep(CLIP_SETTLE_WAIT)
         self.field("normal")
         shown = self.clipboard_entries()
         for key in ("clip_normal", "clip_sensitive", "clip_password"):

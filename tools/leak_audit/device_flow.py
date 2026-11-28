@@ -506,6 +506,32 @@ def clipboard_restart_check(run):
                    "the history after a service restart holds %s" % entries, ["entries: %s" % entries])
 
 
+RACE_DELAYS_MS = (0, 150)  # the helper copies this long after its activity was created: before the keyboard has started its input in the field (it starts 0.3 to 0.6 s later)
+
+
+def clipboard_race_check(run):
+    """D6e: a copy that is made while a password field takes the focus, and so reaches the keyboard before it has started its input there, is not stored.
+    Found on the reference phone: copied at once when the password field opened, the text was stored in the history (the keyboard still took the field
+    before it for the field of the copy); copied 300 ms later it was not. The control: the same steps in a normal field are stored."""
+    d = run.dev
+    password_canaries, control_canaries = [], []
+    for i, delay in enumerate(RACE_DELAYS_MS):
+        control, secret = CANARIES["clip_race_ctl"] + str(i), CANARIES["clip_race_pw"] + str(i)
+        for focus, text, kept in (("normal", control, control_canaries), ("password", secret, password_canaries)):
+            run.field_attached("normal")  # the field before is a plain one, with the keyboard started in it
+            run.field(focus, copy=text, delay=delay)
+            time.sleep(delay / 1000.0 + 3.5)
+            kept.append(text)
+    run.field("normal")
+    entries = run.clipboard_entries()
+    shown = bool(d.find("Close clipboard history", windows=True))
+    run.close_clipboard()
+    problems = dc.clipboard_race_problems(entries, shown, password_canaries, control_canaries)
+    return verdict("D6e", "Clipboard race: a copy that reaches the keyboard before it has started in the password field it was made in is not stored, the same copy in a normal field is", problems,
+                   "copies %s ms after the field was created: %d in a normal field are in the history, %d in a password field are not" % (
+                       "/".join(str(x) for x in RACE_DELAYS_MS), len(control_canaries), len(password_canaries)), ["entries: %s" % entries])
+
+
 def clipboard_entry_pin(d, pkg):
     """(text node, pin button) of the pinned-canary entry in one dump of the open clipboard history; the button is the one inside the entry's own item."""
     nodes = [n for n in d.nodes(True) if n["pkg"].startswith(pkg)]

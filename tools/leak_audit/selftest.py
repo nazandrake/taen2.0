@@ -346,6 +346,25 @@ def secure_suggestion_checks():
                    PASS if ok else FAIL, "control: %s; failed: %s" % ("clean" if control_ok else "problems", ", ".join("%s=%s" % kv for kv in failed.items())))]
 
 
+def clipboard_race_checks():
+    """D6e detects a copy made in a password field before the keyboard started there that is in the history, a missing control copy and a history that was not shown."""
+    import device_checks as dc
+    pw, ctl = [dc.CANARIES["clip_race_pw"] + "0", dc.CANARIES["clip_race_pw"] + "1"], [dc.CANARIES["clip_race_ctl"] + "0", dc.CANARIES["clip_race_ctl"] + "1"]
+    good = dict(history=["a " + ctl[0], ctl[1]], history_shown=True, password_canaries=pw, control_canaries=ctl)
+    planted = {
+        "the first password copy in the history": dict(good, history=good["history"] + [pw[0]]),
+        "the second password copy in the history": dict(good, history=good["history"] + ["x " + pw[1] + " y"]),
+        "one control copy missing": dict(good, history=[ctl[0]]),
+        "no control copy at all": dict(good, history=[]),
+        "history not shown": dict(good, history_shown=False),
+    }
+    control_ok = not dc.clipboard_race_problems(**good)
+    failed = {name: bool(dc.clipboard_race_problems(**args)) for name, args in planted.items()}
+    ok = control_ok and all(failed.values())
+    return [Result("T-D6e", "D6e passes on the clean data and fails on a password copy in the history, a missing control copy and a history that was not on screen",
+                   PASS if ok else FAIL, "control: %s; failed: %s" % ("clean" if control_ok else "problems", ", ".join("%s=%s" % kv for kv in failed.items())))]
+
+
 def native_allowance_checks():
     """ONNX Runtime may link liblog and import logger, console and writer functions by name; no library may import a network function, and no other
     library may link liblog or import a log function (the planted S8 above already proves the base rules)."""
@@ -402,7 +421,7 @@ def model_checks():
 
 
 def list_checks():
-    out = native_allowance_checks() + native_loading_checks() + model_checks() + secure_clipboard_checks() + secure_suggestion_checks()
+    out = native_allowance_checks() + native_loading_checks() + model_checks() + secure_clipboard_checks() + secure_suggestion_checks() + clipboard_race_checks()
     deps = ["com.google.firebase:firebase-analytics:21.0.0", "org.example:no-licence:1.0", "org.example:gpl-lib:1.0", "org.apache:fine:1.0"]
     lic = {"com.google.firebase:firebase-analytics": "Apache 2.0", "org.example:gpl-lib": "Proprietary EULA", "org.apache:fine": "Apache License, Version 2.0"}
     r = sc.check_dependencies(deps, lic)

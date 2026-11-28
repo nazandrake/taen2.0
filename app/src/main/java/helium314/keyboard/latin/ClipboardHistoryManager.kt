@@ -84,6 +84,7 @@ class ClipboardHistoryManager(
         clipboardManager.removePrimaryClipChangedListener(this)
         handler.removeCallbacks(expiryRunnable)
         handler.removeCallbacks(pasteChipExpiry)
+        dropPendingCopies() // a copy that was still waiting is never stored after the service ended
     }
 
     // entries leave the history when they reach the retention time, even if nothing is copied or shown meanwhile
@@ -101,6 +102,33 @@ class ClipboardHistoryManager(
             dontShowCurrentSuggestion = false
         }
         armPasteChip()
+    }
+
+    /**
+     * A copy that the field of the moment allows to keep, held in memory until the field has had [SETTLE_MILLIS] to settle (see [fetchPrimaryClip]):
+     * the text, when it was made and whether it was flagged. Never held for a copy that is not allowed when it arrives.
+     */
+    private class PendingCopy(val text: String, val timestamp: Long, val sensitiveFlag: Boolean?) {
+        lateinit var settle: Runnable
+    }
+
+    private val pendingCopies = ArrayList<PendingCopy>()
+
+    /** How many copies wait for their field to settle (tests: none is kept longer than [SETTLE_MILLIS], and none after the service ends or the screen goes off). */
+    internal fun pendingCopyCount() = pendingCopies.size
+
+    /** Drops every waiting copy without storing it (the service ends, the screen goes off). */
+    private fun dropPendingCopies() {
+        pendingCopies.forEach { handler.removeCallbacks(it.settle) }
+        pendingCopies.clear()
+    }
+
+    /** Stores the waiting copies now, each by the same rule as when its time was up (the history is about to be shown). */
+    private fun settlePendingCopies() {
+        for (copy in pendingCopies.toList()) {
+            handler.removeCallbacks(copy.settle)
+            copy.settle.run()
+        }
     }
 
     private val pasteChip = PasteChip({ SystemClock.elapsedRealtime() })
@@ -134,12 +162,19 @@ class ClipboardHistoryManager(
 
     /** The screen went off: no chip is offered across the lock, and the one on the strip goes at once. */
     fun onScreenOff() {
+        dropPendingCopies() // the lock closes the store: a copy that was waiting is not kept
         pasteChip.clear()
         handler.removeCallbacks(pasteChipExpiry)
         latinIME.refreshPasteChip()
     }
 
     // Only text is stored. Whether a copy may be stored is decided by ClipboardCapture (sensitive flag, password field, locked device).
+    //
+    // The system reports a copy to the keyboard without telling which field it was made in, and an app can copy while its field takes the focus: the
+    // report may come before the keyboard has started its input in that field (observed on the reference phone: a copy made at once when a password field
+    // opens was stored, one made 300 ms later was not). So the field of the moment is not enough: a copy is stored only when the field allows it when the
+    // copy arrives AND still does when SETTLE_MILLIS have passed, or earlier when the history is about to be shown; if a start of input in a private field
+    // comes between, the copy is dropped (fail closed: a copy made just before the user moves into a private field is not kept).
     private fun fetchPrimaryClip() {
         val clipData = clipboardManager.primaryClip ?: return
         if (clipData.itemCount == 0) return
@@ -148,19 +183,30 @@ class ClipboardHistoryManager(
         if (!description.hasMimeType("text/*")) return
         val timeStamp = ClipboardManagerCompat.getClipTimestamp(clipData)
         val content = clipItem.coerceToText(latinIME)
-        val store = ClipboardCapture.shouldStore(
-            historyEnabled = latinIME.mSettings.current.mClipboardHistoryEnabled,
-            storeAvailable = dao() != null,
-            sensitiveFlag = ClipboardManagerCompat.getClipSensitivity(description),
-            incognito = !privacyDecision().storeClipboard, // PrivacyPolicy: password field, no-learning flag, force-incognito, listed app, locked device
-            text = content,
-            clipMadeAt = timeStamp,
-            serviceStartedAt = startedAt,
-        )
-        if (!store) return
-        dao()?.addClip(timeStamp, content.toString())
-        scheduleExpiry()
+        val sensitiveFlag = ClipboardManagerCompat.getClipSensitivity(description)
+        // not allowed now: nothing can allow it later, so nothing is held
+        if (!shouldStore(content, timeStamp, sensitiveFlag, fieldAllows = privacyDecision().storeClipboard)) return
+        val copy = PendingCopy(content.toString(), timeStamp, sensitiveFlag)
+        copy.settle = Runnable {
+            pendingCopies.remove(copy)
+            if (shouldStore(copy.text, copy.timestamp, copy.sensitiveFlag, fieldAllows = privacyDecision().storeClipboard)) {
+                dao()?.addClip(copy.timestamp, copy.text)
+                scheduleExpiry()
+            }
+        }
+        pendingCopies.add(copy)
+        handler.postDelayed(copy.settle, SETTLE_MILLIS)
     }
+
+    private fun shouldStore(content: CharSequence?, timeStamp: Long, sensitiveFlag: Boolean?, fieldAllows: Boolean) = ClipboardCapture.shouldStore(
+        historyEnabled = latinIME.mSettings.current.mClipboardHistoryEnabled,
+        storeAvailable = dao() != null,
+        sensitiveFlag = sensitiveFlag,
+        incognito = !fieldAllows, // PrivacyPolicy: password field, no-learning flag, force-incognito, listed app, locked device
+        text = content,
+        clipMadeAt = timeStamp,
+        serviceStartedAt = startedAt,
+    )
 
     fun getPrimaryClipIfText(): String? {
         val clipData = clipboardManager.primaryClip ?: return null
@@ -195,6 +241,7 @@ class ClipboardHistoryManager(
     // We do not want to update history while user is visualizing it, so we check retention only
     // when history is about to be shown
     fun prepareClipboardHistory() {
+        settlePendingCopies() // a copy of the last moments is in the list that opens
         dao()?.clearOldClips()
         scheduleExpiry()
     }
@@ -303,6 +350,9 @@ class ClipboardHistoryManager(
         private var dontShowCurrentSuggestion: Boolean = false
 
         const val RECENT_TIME_MILLIS = 3 * 60 * 1000L // 3 minutes (for clipboard suggestions)
+
+        /** How long a copy waits for the keyboard to start its input in the field it was made in (the start was measured 0.3 to 0.6 s after the field opened). */
+        const val SETTLE_MILLIS = 1500L
         private const val MAX_EXPIRY_CHECK_DELAY_MILLIS = 60 * 1000L
     }
 }

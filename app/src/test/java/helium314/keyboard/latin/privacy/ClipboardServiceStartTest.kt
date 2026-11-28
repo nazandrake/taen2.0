@@ -8,6 +8,7 @@ import android.os.SystemClock
 import helium314.keyboard.ShadowInputMethodManager2
 import helium314.keyboard.ShadowInputMethodService
 import helium314.keyboard.ShadowLocaleManagerCompat
+import helium314.keyboard.latin.ClipboardHistoryManager
 import helium314.keyboard.latin.LatinIME
 import helium314.keyboard.latin.ShadowFacilitator2
 import helium314.keyboard.latin.ShadowKeyboardSwitcher
@@ -47,7 +48,7 @@ class ClipboardServiceStartTest {
 
             // positive control: a copy made while the service runs is stored, so an empty history above is the start behaviour, not a dead store
             ime.getSystemService(ClipboardManager::class.java).setPrimaryClip(clip("copied while running"))
-            shadowOf(Looper.getMainLooper()).idle()
+            shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(ClipboardHistoryManager.SETTLE_MILLIS)) // a copy waits for its field to settle (ClipboardSettleTest)
             assertEquals(listOf("copied while running"), dao.getAll().map { it.text })
         } finally {
             Privacy.unlock(ime)
