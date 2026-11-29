@@ -6,6 +6,7 @@ import android.content.ContextWrapper
 import android.view.inputmethod.EditorInfo
 import androidx.test.core.app.ApplicationProvider
 import helium314.keyboard.compat.isDeviceLocked
+import helium314.keyboard.compat.isUserLocked
 import helium314.keyboard.latin.InputAttributes
 import helium314.keyboard.latin.ScreenLockPolicy
 import helium314.keyboard.latin.settings.Settings
@@ -130,5 +131,15 @@ class FailClosedPrivacyInputsTest {
 
     @Test fun aKeyguardThatAnswersIsBelieved() {
         assertFalse(isDeviceLocked(ctx)) // positive control for the restrictive answer above
+    }
+
+    /** A context whose user service cannot be reached (the system call fails). */
+    private val noUserService = object : ContextWrapper(ctx) {
+        override fun getSystemService(name: String): Any? = if (name == Context.USER_SERVICE) null else super.getSystemService(name)
+    }
+
+    @Test fun aUserStateThatCannotBeAskedCountsAsLocked() {
+        assertFalse(isUserLocked(ctx)) // positive control: a user service that answers "unlocked" is believed
+        assertTrue(isUserLocked(noUserService))
     }
 }

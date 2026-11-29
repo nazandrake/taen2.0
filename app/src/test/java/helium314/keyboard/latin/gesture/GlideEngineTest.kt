@@ -47,6 +47,52 @@ class GlideEngineTest {
         assertEquals("ot", top(lex, GlideTestKit.idealGesture("ot", qwertyKeys)).first())
     }
 
+    /**
+     * The first and the last touch point cost 0.5 * (d / (0.6 key))^2 each, d the distance from the centre of the first or the last letter and a key the
+     * smaller side of the average key (hand calculation, not read off the engine): the same gesture costs exactly that much more with the term than without.
+     */
+    @Test
+    fun theFirstAndTheLastTouchPointHaveACostAgainstTheirLetters() {
+        val lex = lexicon("hello")
+        val withTerm = GlideEngine()
+        val without = GlideEngine(GlideParams(endpointWeight = 0f))
+        val key = qwerty.radius // 108 px: the keys are 108 wide and 140 high
+        fun cost(engine: GlideEngine, g: GlideTestKit.Gesture) = engine.suggest(lex, qwerty, g.xs, g.ys, g.count, 1).single().cost
+        val ideal = GlideTestKit.idealGesture("hello", qwertyKeys)
+        assertEquals(cost(without, ideal), cost(withTerm, ideal), 1e-3f, "positive control: on the letters themselves the term is 0")
+        fun moved(dxStart: Float, dxEnd: Float) = GlideTestKit.Gesture(
+            ideal.xs.copyOf().also { it[0] += dxStart; it[it.size - 1] += dxEnd }, ideal.ys.copyOf())
+        for ((dxStart, dxEnd) in listOf(0.3f to 0f, 0f to 0.3f, 0.3f to 0.3f, 0.6f to 0f, 0f to -0.9f)) {
+            val g = moved(dxStart * key, dxEnd * key)
+            val expected = 0.5f * ((dxStart / 0.6f) * (dxStart / 0.6f) + (dxEnd / 0.6f) * (dxEnd / 0.6f))
+            assertEquals(expected, cost(withTerm, g) - cost(without, g), 0.01f, "start $dxStart key, end $dxEnd key")
+        }
+    }
+
+    @Test
+    fun theEndpointCostFixesMoreWordsThanItBreaksOnWordsThatDifferInTheirFirstOrLastLetter() {
+        // pairs of words that differ at the start or the end by a neighbour key (garden/harden, deserved/swerved) or by one letter: 400 seeded gestures of each word
+        // (0.2 key of miss, the level of the quality gate), once with the cost of the first and the last touch point and once without it
+        val withTerm = GlideEngine()
+        val without = GlideEngine(GlideParams(endpointWeight = 0f))
+        var totalFixed = 0
+        for ((a, b) in listOf("garden" to "harden", "deserved" to "swerved", "moves" to "moved", "journey" to "kidney")) {
+            val lex = lexicon(a, b)
+            var fixed = 0
+            var broken = 0
+            for (word in listOf(a, b)) for (seed in 1L..400L) {
+                val g = GlideTestKit.gesture(word, qwertyKeys, 0.2f, seed)
+                val off = without.suggest(lex, qwerty, g.xs, g.ys, g.count, 1).firstOrNull()?.word == word
+                val on = withTerm.suggest(lex, qwerty, g.xs, g.ys, g.count, 1).firstOrNull()?.word == word
+                if (on && !off) fixed++
+                if (off && !on) broken++
+            }
+            assertTrue(fixed > 3 * broken && fixed >= 8, "$a/$b: the term fixed $fixed gestures and broke $broken")
+            totalFixed += fixed - broken
+        }
+        assertTrue(totalFixed >= 60, "net gain $totalFixed of 3 200 gestures")
+    }
+
     @Test
     fun theLetterOrderMatters() {
         val lex = lexicon("from", "form")

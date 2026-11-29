@@ -12,6 +12,7 @@ import helium314.keyboard.ShadowInputMethodManager2
 import helium314.keyboard.ShadowInputMethodService
 import helium314.keyboard.ShadowLocaleManagerCompat
 import helium314.keyboard.latin.InputAttributes
+import helium314.keyboard.latin.ClipboardHistoryManager
 import helium314.keyboard.latin.LatinIME
 import helium314.keyboard.latin.ShadowFacilitator2
 import helium314.keyboard.latin.ShadowKeyboardSwitcher
@@ -157,7 +158,7 @@ class AntiSnoopingWiringTest {
 
     private fun copy(ctx: Context, text: String) {
         ctx.getSystemService(ClipboardManager::class.java).setPrimaryClip(clip(text))
-        shadowOf(Looper.getMainLooper()).idle()
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(ClipboardHistoryManager.SETTLE_MILLIS)) // a copy waits for its field to settle (ClipboardSettleTest)
     }
 
     private fun history(ctx: Context) = assertNotNull(ClipboardDao.getInstance(ctx)).getAll().map { it.text }

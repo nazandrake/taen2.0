@@ -21,3 +21,13 @@ adb, the phone maker's own clipboard or content capture), and builds that were c
 
 Build the same commit with `make verify-repro` or `tools/build-linux.sh` and compare the SHA-256 of the unsigned APK with the published
 `SHA256SUMS`; the signed APK differs only by its signature block (`BUILDING.md`, sections 5 and 6).
+
+## Dependencies
+
+Before a release the components of `gradle/verification-metadata.xml` are looked up in the OSV database. What the APK holds is the release runtime
+classpath (`./gradlew :app:dependencies --configuration releaseRuntimeClasspath`): the AndroidX and Compose libraries, Kotlin, Bouncy Castle (Argon2id
+only), ONNX Runtime and two small Compose libraries. Advisories are sorted into: fixed in what ships, in what ships without a fix, and build tooling only
+(Android Gradle plugin, lint, the Kotlin Gradle plugin: Netty, Guava, commons-lang3, httpclient, jose4j, jdom2, bcpkix and Bouncy Castle 1.79 of the
+signing tools), which never runs on the phone. 2.0.8: 98 findings before; the 5 of the shipped Bouncy Castle 1.81 (parts of the library the APK does not
+contain: FrodoKEM, GOST CTR, LDAP and certificate name checks, ASN.1 parsing) are fixed by the update to 1.87; 93 remain, all build tooling. ONNX Runtime
+stays at 1.27.0: the newer AARs declare the INTERNET permission (`INVARIANTS.md`, P1 and P20).

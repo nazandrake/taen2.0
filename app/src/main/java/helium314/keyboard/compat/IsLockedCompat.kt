@@ -15,10 +15,11 @@ fun isDeviceLocked(context: Context): Boolean = runCatching {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP_MR1) keyguardManager.isDeviceLocked else keyguardManager.isKeyguardLocked
 }.getOrDefault(true)
 
-fun isUserLocked(context: Context): Boolean {
+/** Whether the credential-encrypted storage of the user is still locked. A user service that cannot be asked counts as locked (the restrictive answer, as above). */
+fun isUserLocked(context: Context): Boolean = runCatching {
     val userManager = context.getSystemService(Context.USER_SERVICE) as UserManager
-    return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N)
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N)
         !userManager.isUserUnlocked
     else
         false
-}
+}.getOrDefault(true)

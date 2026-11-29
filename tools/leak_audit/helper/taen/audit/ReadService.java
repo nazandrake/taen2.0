@@ -10,5 +10,9 @@ public class ReadService extends AccessibilityService {
         Log.i("AuditHelper", "a11y type=" + e.getEventType() + " pkg=" + e.getPackageName() + " class=" + e.getClassName() + " text=" + e.getText());
     }
 
+    @Override protected void onServiceConnected() {
+        Log.i("AuditHelper", "a11y service connected"); // the audit waits for this line before it looks for the keyboard's toasts
+    }
+
     @Override public void onInterrupt() { }
 }

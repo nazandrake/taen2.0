@@ -13,6 +13,10 @@ CANARIES = {
     "clip_normal": "clipqzxcanary",  # copied by the helper in a normal field (kept in the history)
     "clip_sensitive": "sensqzxcanary",  # copied with the sensitive flag (never kept)
     "clip_password": "pwqzxcanary",  # copied while a password field has focus (never kept)
+    "clip_race_pw": "qzracesecretx",  # copied by the helper the moment its password field opens, before the keyboard has started there (D6e: never kept)
+    "clip_race_ctl": "qzracectlx",  # the same in a normal field (D6e: kept, the control)
+    "clip_move_pw": "qzmovesecretx",  # copied by the helper as its password field opens; a normal field opens 1 s later (D6f: never kept)
+    "clip_move_ctl": "qzmovectlx",  # the same with a normal field first (D6f: kept, the control)
     "clip_secure": "zqsecurecopyx",  # typed in a password field and copied with the keyboard's own keys while "Clipboard keys in password fields" is on (D6c; never kept, flagged sensitive)
     "clip_pinned": "pinqzxcanary",   # copied in a normal field, pinned, retention Forever (kept until the wipe, D6p and D13b)
     "clip_suggest": "suggqzxcanary",  # copied by the helper in a normal field with "Suggest clipboard content" on (D6d: offered in the next field, the control)
@@ -156,6 +160,46 @@ def entry_pin_node(nodes, entry):
         if len(inside) == 1 and (best is None or area < best[0]):
             best = (area, inside[0])
     return best[1] if best else None
+
+
+def ime_input_state(dump):
+    """What the keyboard service says about its own input in `dumpsys input_method` (the section "Input method service state for <service>"):
+    {"started", "input_type", "package", "pid"} of the field it started input in last, or None when the dump has no such section. Read from the keyboard
+    side, not from the system's record of the focused client: the system knows the client before the keyboard has started its input there."""
+    section = dump.split("Input method service state for", 1)
+    if len(section) < 2:
+        return None
+    text = section[1]
+    started = re.search(r"mInputStarted=(true|false)", text)
+    binding = re.search(r"mInputBinding=InputBinding\{[^}]*?/ uid (\d+) / pid (\d+)\}", text)
+    info = re.search(r"mInputEditorInfo:\n((?:    .*\n)+)", text)
+    if not (started and info):
+        return None
+    block = info.group(1)
+    input_type = re.search(r"inputType=(0x[0-9a-fA-F]+)", block)
+    package = re.search(r"packageName=(\S+)", block)
+    return {"started": started.group(1) == "true", "input_type": int(input_type.group(1), 16) if input_type else None,
+            "package": package.group(1) if package else None, "pid": int(binding.group(2)) if binding else None}
+
+
+def keyboard_started_in(state, package, pid, input_type):
+    """The keyboard service has started its input in the field of this process (a new process for each field of the helper) and of this input type."""
+    return bool(state and state["started"] and state["package"] == package and state["pid"] == pid and state["input_type"] == input_type)
+
+
+def clipboard_race_problems(history, history_shown, password_canaries, control_canaries):
+    """D6e: copies that land before the keyboard has started its input in the field they were made in. The history was on screen (history_shown), holds every
+    control copy (made in a normal field at the same moments: the positive control) and none of the copies made in a password field."""
+    problems = []
+    if not history_shown:
+        problems.append("the history was not on screen: an empty list proves nothing")
+    for c in control_canaries:
+        if not any(c in t for t in history):
+            problems.append("the control copy %s (normal field) is not in the history: the check has no positive control" % c)
+    for c in password_canaries:
+        if any(c in t for t in history):
+            problems.append("a copy made as a password field opened (before the keyboard started there, or with a normal field opened within the wait after it) is in the history: %s" % c)
+    return problems
 
 
 def secure_clipboard_problems(control_has_paste, off_has_paste, on_has_paste, copied, sensitive, history, canary, kept_control, never_kept=()):

@@ -51,7 +51,7 @@ class ClipboardPinTest {
         ime = service
         SystemClock.setCurrentTimeMillis(System.currentTimeMillis()) // see CanaryAtRestTest.clip
         service.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("label", "an address to keep"))
-        shadowOf(Looper.getMainLooper()).idle()
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(ClipboardHistoryManager.SETTLE_MILLIS)) // a copy waits for its field to settle (ClipboardSettleTest)
         val dao = assertNotNull(ClipboardDao.getInstance(service))
         assertEquals(listOf("an address to keep"), dao.getAll().map { it.text }, "positive control: the copy is in the history")
         val adapter = ClipboardAdapter(ClipboardLayoutParams(service), object : OnKeyEventListener {

@@ -83,7 +83,7 @@ A change to a rule, or to the check that guards it, follows `CONTRIBUTING.md`: p
   (`Settings.setIncognitoApps`) or the notice in Settings > Privacy is dismissed. Tests: `PrivacyPolicyTest`, `AntiSnoopingWiringTest`,
   `PersonalSourcesPrivacyTest`, `FailClosedPrivacyInputsTest`, `IncognitoListLostTest`.
 - **P10 Clipboard.** Text only. A copy flagged sensitive, made in a password or no-learning field, or made while the store is locked is
-  never stored (`ClipboardCapture`); so is a clip that was already on the clipboard when the keyboard service started (its timestamp is older than the service start), whenever the system reports it. Entries expire at the retention time (default 1 hour, 5 minutes to 7 days, or Forever: exactly
+  never stored (`ClipboardCapture`); so is a clip that was already on the clipboard when the keyboard service started (its timestamp is older than the service start), whenever the system reports it. The system can report a copy before the keyboard has started its input in the field the copy was made in (measured: a copy made at once when a password field opened was stored, one made 300 ms later was not), so a copy is held in memory for `ClipboardHistoryManager.SETTLE_MILLIS` (1.5 s), or until the history is opened, and is stored only if the field allows it when the copy arrives, in EVERY field the keyboard starts in until the time is up (or the history is opened: a password, no-learning or incognito field, or a start with no editor, drops the copy for good, also when a plain field follows; `PendingCopy.seenPrivateField`) AND when the time is up; a screen lock or the end of the service drops a waiting copy (`ClipboardSettleTest`; device check D6e). Entries expire at the retention time (default 1 hour, 5 minutes to 7 days, or Forever: exactly
   `ClipboardLimits.FOREVER_MINUTES`, the largest value, so "lower is stricter" holds for profiles), at most 50 unpinned; pinned entries never expire. "Clear clipboard" removes every entry, pinned ones too;
   every self-destruct trigger deletes the store and a screen lock drops all entries from memory (`ClipboardWipeTest`).
   Pasting from the history uses `commitText`; `setPrimaryClip` is allowed only for copy, clear and theme export.
@@ -115,8 +115,9 @@ A change to a rule, or to the check that guards it, follows `CONTRIBUTING.md`: p
 - **Glide typing.** Nothing records swipe or typing samples. The engine is open-source Kotlin in `helium314.keyboard.latin.gesture`
   and may not use files, network, logger, console output (print, System.out) or preferences (SourceRules). User words join only through
   `DictionaryFacilitatorImpl.userWordsAllowed`. `Defaults.PREF_GESTURE_INPUT` is true exactly when `GlideQualityGateTest` passes.
-  The English gate is 79.5 % (Bulgarian 70 %): with the licensed dictionaries the English sample measures 79.6 %, which is within the
-  noise of a 500-word sample, and switching off a feature people use costs more than that gap. Improving the English figure is planned.
+  The gates are English 80 % and Bulgarian 85 % (both layouts): with the licensed dictionaries the decision sample measures English 84.4 %,
+  Bulgarian 89.6 % (phonetic) and 89.2 % (BDS) since 2.0.8, which added a cost for the first and the last touch point (2.0.7: 79.6 %, 87.4 %, 85.6 %;
+  synthetic gestures, no real swipes are measured). The constants were chosen on words that neither the held-out words nor the decision sample contain.
 - **Emoji search and smart quotes.** CLDR names and keywords from `assets/emoji_search`; `EmojiSearchIndex`, `EmojiKeywordDictionary`
   and `SmartQuotes` have no file, network, log, preference or storage class (SourceRules). An emoji is never auto-corrected to.
 

@@ -150,6 +150,7 @@ class NumberFieldWiringTest {
         val cm = ime.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(System.currentTimeMillis())) // a clip is stamped when it is made: the clock is on the wall time, as on the phone
         ime.onEvent(Event.createSoftwareKeypressEvent(KeyCode.CLIPBOARD_COPY, 0, Constants.NOT_A_COORDINATE, Constants.NOT_A_COORDINATE, false))
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(ClipboardHistoryManager.SETTLE_MILLIS)) // a copy waits for its field to settle (ClipboardSettleTest)
         assertEquals(content, cm.primaryClip?.getItemAt(0)?.text?.toString(), "the copy reached the clipboard")
         return helium314.keyboard.compat.ClipboardManagerCompat.getClipSensitivity(cm.primaryClip?.description)
     }

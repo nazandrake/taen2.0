@@ -1,11 +1,15 @@
 package taen.audit;
 
 import android.app.Activity;
+import android.content.BroadcastReceiver;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
 import android.graphics.Color;
 import android.graphics.PixelFormat;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -27,6 +31,7 @@ import android.widget.TextView;
  * Test target of the Taen leak audit (tools/leak_audit). Three text fields, the one named by --es focus gets the keyboard:
  * normal (plain text), password (textPassword), nolearn (plain text with IME_FLAG_NO_PERSONALIZED_LEARNING).
  * --es copy TEXT [--ez sensitive true] [--ei delay MS]  puts TEXT on the clipboard MS (default 2000) after the field has focus (what the keyboard's clipboard capture sees)
+ * am broadcast -a taen.audit.COPY -p taen.audit.helper --es copy TEXT [--ez sensitive true]  puts TEXT on the clipboard now (the audit sends it after the keyboard started its input here)
  * focus=multiline: a multi-line plain text field (the space-bar line moves, selection and several cursors are checked in it)
  * focus=image: a fourth field that announces image/gif, image/png, image/jpeg and image/webp (EditorInfo.contentMimeTypes) and, when the keyboard commits a picture,
  * reads the content URI and logs "image received: type=... bytes=N sha256=..." (the receiver of the picture check)
@@ -38,6 +43,7 @@ import android.widget.TextView;
  */
 public class FieldActivity extends Activity {
     private View overlay;
+    private BroadcastReceiver copyReceiver;
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
@@ -92,19 +98,31 @@ public class FieldActivity extends Activity {
         final String copy = getIntent().getStringExtra("copy");
         if (copy != null) {
             final boolean sensitive = getIntent().getBooleanExtra("sensitive", false);
-            new Handler(Looper.getMainLooper()).postDelayed(() -> {
-                ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
-                ClipData clip = ClipData.newPlainText("audit", copy);
-                if (sensitive) {
-                    PersistableBundle extras = new PersistableBundle();
-                    extras.putBoolean("android.content.extra.IS_SENSITIVE", true);
-                    clip.getDescription().setExtras(extras);
-                }
-                cm.setPrimaryClip(clip);
-                Log.i("AuditHelper", "clip set, sensitive=" + sensitive);
-            }, getIntent().getIntExtra("delay", 2000));
+            new Handler(Looper.getMainLooper()).postDelayed(() -> putClip(copy, sensitive), getIntent().getIntExtra("delay", 2000));
         }
+        // the audit tells the helper when to copy (am broadcast -a taen.audit.COPY --es copy TEXT [--ez sensitive true]): after the keyboard has started its input here
+        copyReceiver = new BroadcastReceiver() {
+            @Override public void onReceive(Context c, Intent i) {
+                String text = i.getStringExtra("copy");
+                if (text != null) putClip(text, i.getBooleanExtra("sensitive", false));
+            }
+        };
+        IntentFilter copyFilter = new IntentFilter("taen.audit.COPY");
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(copyReceiver, copyFilter, Context.RECEIVER_EXPORTED);
+        else registerReceiver(copyReceiver, copyFilter);
         if (getIntent().getBooleanExtra("overlay", false)) addOverlay();
+    }
+
+    private void putClip(String copy, boolean sensitive) {
+        ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+        ClipData clip = ClipData.newPlainText("audit", copy);
+        if (sensitive) {
+            PersistableBundle extras = new PersistableBundle();
+            extras.putBoolean("android.content.extra.IS_SENSITIVE", true);
+            clip.getDescription().setExtras(extras);
+        }
+        cm.setPrimaryClip(clip);
+        Log.i("AuditHelper", "clip set, sensitive=" + sensitive);
     }
 
     /** Reads the picture that the keyboard handed over (the read grant of the commit) and logs its type, length and SHA-256; never its content. */
@@ -169,6 +187,7 @@ public class FieldActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
+        if (copyReceiver != null) unregisterReceiver(copyReceiver);
         if (overlay != null) ((WindowManager) getSystemService(Context.WINDOW_SERVICE)).removeView(overlay);
         super.onDestroy();
     }

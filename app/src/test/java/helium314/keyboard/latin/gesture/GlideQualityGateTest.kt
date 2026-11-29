@@ -8,7 +8,7 @@ import kotlin.test.Test
 import kotlin.test.assertTrue
 
 /**
- * The glide quality gate: top-1 at least 79.5 % for English and 70 % for Bulgarian (p95 latency at most 150 ms on the
+ * The glide quality gate: top-1 at least 80 % for English and 85 % for Bulgarian (p95 latency at most 150 ms on the
  * reference phone is measured on the phone, not here).
  *
  * What it measures: the engine over the WHOLE word list of the bundled CC BY dictionaries (English 386 504 words, Bulgarian
@@ -19,8 +19,8 @@ import kotlin.test.assertTrue
  * shift of 0.1 key, corners rounded by up to 0.35 key, a sideways bow, uneven speed, whole-pixel touch points.
  * Words are drawn uniformly from the words of probability >= 100 with at least 3 distinct keys (about 9 500 English,
  * about 10 000 Bulgarian words): rare words as often as common ones, which is harder than real use. The constants of
- * the engine were tuned on the TUNING words only (seed 7, words 0..149); the gate runs on the HELD-OUT words
- * (the next 200 words) with a different gesture seed. This is synthetic data: a pass shows that the
+ * the engine were tuned on the TUNING words only (seed 7, words 0..149; the weight of the first and last touch point of 2.0.8 on words 850..2849); the
+ * gate runs on the HELD-OUT words (the next 200 words) with a different gesture seed. This is synthetic data: a pass shows that the
  * engine works, not a measurement of real-finger accuracy.
  */
 class GlideQualityGateTest {
@@ -59,10 +59,11 @@ class GlideQualityGateTest {
 
     private class Setup(val lang: String, val layout: String, val minTop1: Double)
 
-    // the gate: English 79.5 %, Bulgarian 70 % (both Bulgarian layouts: phonetic and BDS). With the shipped CC BY dictionaries the
-    // decision sample measures English 79.6 %, Bulgarian (phonetic) 87.4 % and BDS 85.6 %. English was 80 % before: 79.6 % is inside the
-    // noise of a 500-word sample, so the gate is 79.5 %; improving the English figure is planned
-    private val setups = listOf(Setup("en", "qwerty", 79.5), Setup("bg", "bulgarian", 70.0), Setup("bg", "bulgarian_bds", 70.0))
+    // the gate: English 80 %, Bulgarian 85 % (both Bulgarian layouts: phonetic and BDS). With the shipped CC BY dictionaries the
+    // decision sample measures English 84.4 %, Bulgarian (phonetic) 89.6 % and BDS 89.2 % (2.0.7, before the cost of the first and the last
+    // touch point: 79.6 %, 87.4 % and 85.6 %; the gate was 79.5 % for English then, because 79.6 % is inside the noise of a 500-word sample).
+    // The engine constants were chosen on 2 000 words that neither the held-out words nor this sample contain (words 850 to 2849 of the shuffled list).
+    private val setups = listOf(Setup("en", "qwerty", 80.0), Setup("bg", "bulgarian", 85.0), Setup("bg", "bulgarian_bds", 85.0))
 
     @Test
     fun glideIsOnByDefaultExactlyWhenTheGatePasses() {
@@ -82,8 +83,8 @@ class GlideQualityGateTest {
             }
             // The gate is decided on a larger fresh sample at the gate level, 500 words
             // that neither the tuning (words 0..149) nor the held-out set (150..349) used: its sampling error is +-1.7 points
-            // instead of +-3 for 200 words. With the shipped dictionaries English gives 81.0 % on the 200 held-out words and 79.6 % on these 500;
-            // Bulgarian gives 88.0 % and 87.4 % (phonetic), 88.5 % and 85.6 % (BDS).
+            // instead of +-3 for 200 words. With the shipped dictionaries English gives 83.5 % on the 200 held-out words and 84.4 % on these 500;
+            // Bulgarian gives 92.5 % and 89.6 % (phonetic), 93.5 % and 89.2 % (BDS).
             val confirmation = run("${s.lang}/${s.layout} decision sample noise 0.2", lexicon, s.layout, sample(words, kb, 7, 350, 500), 0.2f, 29)
             report.appendLine(confirmation.toString())
             if (confirmation.top1Percent < s.minTop1) below.add("${confirmation.label} ${confirmation.top1Percent}")

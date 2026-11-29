@@ -11,7 +11,8 @@
  * rewrite without Android types, the scores are costs in the log domain (the product of probabilities
  * underflows on long paths), the dictionary probability is a weighted cost term, paths are resampled to an
  * exact point count, candidates are first ranked on a coarse resampling and only the best are rescored on a
- * fine one (the reference phone budget), and the last touch point is never dropped by the distance filter.
+ * fine one (the reference phone budget), the last touch point is never dropped by the distance filter, and the first and the last touch point
+ * have a cost of their own against the first and the last letter (endpointWeight).
  * No network, no model file, no stored data: the engine keeps nothing of a gesture after suggest() returns.
  */
 package helium314.keyboard.latin.gesture
@@ -177,6 +178,16 @@ class GlideParams(
     val rescored: Int = 40,
     val nearestStartKeys: Int = 2,
     val nearestEndKeys: Int = 2,
+    /**
+     * Weight of the cost of the first and the last touch point against the centres of the first and the last letter (0 = off). A finger lands on the
+     * first letter and lifts on the last one, so these two points say more than the points in between, where corners are cut (the shape and the mean
+     * location treat all points alike). Chosen on the synthetic finger model of GlideQualityGateTest (first and last point miss their letter by the
+     * per-letter miss and the hand shift, not by corner cutting); the std is wide (0.6 key) so that a lift away from the centre of a key costs little.
+     * Real swipes are not measured.
+     */
+    val endpointWeight: Float = 1f,
+    /** Std of the distance of the first and the last touch point from their letters, in key sizes. */
+    val endpointStd: Float = 0.6f,
 )
 
 class GlideEngine(private val params: GlideParams = GlideParams()) {
@@ -302,7 +313,14 @@ class GlideEngine(private val params: GlideParams = GlideParams()) {
         val shapeCost = 0.5f * (shape / params.shapeStd).let { it * it }
         val locCost = 0.5f * (loc / (params.locationStd * radius)).let { it * it }
         val freqCost = params.frequencyWeight * ln(256f / (probability + 1))
-        return shapeCost + locCost + freqCost
+        var endCost = 0f
+        if (params.endpointWeight > 0f) {
+            val last = points - 1
+            val ds = dist(ideal.x[0] - user.x[0], ideal.y[0] - user.y[0]) / (params.endpointStd * radius)
+            val de = dist(ideal.x[last] - user.x[last], ideal.y[last] - user.y[last]) / (params.endpointStd * radius)
+            endCost = params.endpointWeight * 0.5f * (ds * ds + de * de)
+        }
+        return shapeCost + locCost + freqCost + endCost
     }
 
     private fun hasDoubleLetter(lexicon: GlideLexicon, keyboard: GlideKeyboard, w: Int): Boolean {
