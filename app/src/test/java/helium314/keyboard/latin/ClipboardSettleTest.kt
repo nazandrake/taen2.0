@@ -68,10 +68,11 @@ class ClipboardSettleTest {
 
     private var fieldCount = 0
 
-    private fun startField(ime: LatinIME, inputType: Int = text, packageName: String = "org.example.app") {
+    private fun startField(ime: LatinIME, inputType: Int = text, packageName: String = "org.example.app", imeOptions: Int = 0) {
         val id = ++fieldCount
         ShadowInputMethodService.currentFieldId = id
         ShadowInputMethodService.currentInputType = inputType
+        ShadowInputMethodService.currentImeOptions = imeOptions
         ShadowInputMethodService.currentPackage = packageName // the editor info the keyboard reads when it loads the settings of the field
         ShadowInputMethodService.text = ""
         ShadowInputMethodService.selectionStart = 0
@@ -82,6 +83,7 @@ class ClipboardSettleTest {
             this.inputType = inputType
             fieldId = id
             this.packageName = packageName
+            this.imeOptions = imeOptions
         }
         ime.mHandler.onStartInput(ei, false)
         ime.mHandler.onStartInputView(ei, false)
@@ -117,7 +119,100 @@ class ClipboardSettleTest {
         assertEquals(listOf<String?>("ordinary words"), stored(ime))
     }
 
+    @Test fun aCopyIsNotStoredWhenAPasswordFieldOpenedDuringTheWaitAndAPlainFieldFollowed() = withKeyboard { ime ->
+        startField(ime)
+        copyText(ime, "hunter2")
+        startField(ime, password) // the copy was made as this field opened
+        startField(ime, text) // the user moves on before the time is up: the field at the end allows it, the one in between did not
+        passTime(settle + 100)
+        assertEquals(emptyList(), stored(ime))
+    }
+
     // ---- pass 2: the whole behaviour ----------------------------------------------------------------------------------------------
+
+    @Test fun everyFieldThatOpensDuringTheWaitMustAllowTheCopy() = withKeyboard { ime ->
+        assertTrue(ime.protectedPrefs().edit().putString(Settings.PREF_INCOGNITO_APPS, "org.example.private").commit())
+        val privateFields = listOf<Pair<String, () -> Unit>>(
+            "password" to { startField(ime, password) },
+            "visible password" to { startField(ime, text or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD) },
+            "web password" to { startField(ime, text or InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD) },
+            "number password" to { startField(ime, InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD) },
+            "no-learning" to { startField(ime, text, imeOptions = EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) },
+            "listed app" to { startField(ime, text, packageName = "org.example.private") },
+        )
+        for ((name, openPrivate) in privateFields) {
+            startField(ime)
+            copyText(ime, "secret via $name")
+            passTime(100)
+            openPrivate()
+            passTime(100)
+            startField(ime, text)
+            passTime(settle + 100)
+            assertEquals(emptyList(), stored(ime), "a $name field opened during the wait: the copy is dropped")
+        }
+        startField(ime)
+        copyText(ime, "positive control")
+        passTime(100)
+        startField(ime, text)
+        startField(ime, text, packageName = "org.example.other")
+        passTime(settle + 100)
+        assertEquals(listOf<String?>("positive control"), stored(ime), "plain, plain and plain again: stored")
+    }
+
+    @Test fun aPrivateFieldThatOpensAndStaysStillDropsTheCopyAndAPrivateFieldBeforeTheCopyDoesNotTaintIt() = withKeyboard { ime ->
+        startField(ime, password)
+        startField(ime) // the user left the password field before the copy
+        copyText(ime, "copied in the plain field")
+        passTime(settle + 100)
+        assertEquals(listOf<String?>("copied in the plain field"), stored(ime), "a private field that closed before the copy does not count")
+    }
+
+    @Test fun aStartWithNoFieldDuringTheWaitDropsTheCopy() = withKeyboard { ime ->
+        startField(ime)
+        copyText(ime, "waiting while detached")
+        ime.mHandler.onStartInput(null, false) // no editor: what the keyboard is attached to is unknown
+        startField(ime, text)
+        passTime(settle + 100)
+        assertEquals(emptyList(), stored(ime), "unknown is not allowed")
+        copyText(ime, "after")
+        passTime(settle + 100)
+        assertEquals(listOf<String?>("after"), stored(ime), "positive control: a copy after it is stored")
+    }
+
+    @Test fun ofTwoOverlappingCopiesOnlyTheOneThatSawThePrivateFieldIsDropped() = withKeyboard { ime ->
+        startField(ime)
+        copyText(ime, "before the private field")
+        passTime(300)
+        startField(ime, password)
+        passTime(100)
+        startField(ime, text)
+        copyText(ime, "after the private field") // made when the private field was already gone
+        assertEquals(2, ime.clipboardHistoryManager.pendingCopyCount(), "positive control: both wait")
+        passTime(settle + 100)
+        assertEquals(listOf<String?>("after the private field"), stored(ime))
+    }
+
+    @Test fun openingTheHistoryAfterAPrivateFieldDuringTheWaitStoresNothing() = withKeyboard { ime ->
+        startField(ime)
+        copyText(ime, "opened too late")
+        startField(ime, password)
+        startField(ime, text)
+        ime.clipboardHistoryManager.prepareClipboardHistory()
+        assertEquals(emptyList(), stored(ime))
+        assertEquals(0, ime.clipboardHistoryManager.pendingCopyCount())
+    }
+
+    @Test fun aRestartOfTheSameFieldAsAPasswordFieldDropsTheCopy() = withKeyboard { ime ->
+        startField(ime)
+        copyText(ime, "restart")
+        val ei = EditorInfo().apply { inputType = password; fieldId = fieldCount; packageName = "org.example.app" }
+        ShadowInputMethodService.currentInputType = password
+        ime.mHandler.onStartInput(ei, true)
+        ime.mHandler.onStartInputView(ei, true)
+        startField(ime, text)
+        passTime(settle + 100)
+        assertEquals(emptyList(), stored(ime))
+    }
 
     @Test fun aCopyInAPlainFieldWaitsForTheFieldToSettleAndIsThenStored() = withKeyboard { ime ->
         startField(ime)

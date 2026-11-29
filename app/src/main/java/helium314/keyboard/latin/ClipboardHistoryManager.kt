@@ -72,6 +72,9 @@ class ClipboardHistoryManager(
         attributesAtStart = latinIME.mSettings.current.mInputAttributes
         startDecision = if (editorInfo == null) null else SettingsValues.decidePrivacy(
             latinIME, latinIME.prefs(), InputAttributes(editorInfo, false, latinIME.packageName), isDeviceLocked(latinIME))
+        // a copy that waits has to be allowed by every field in use until its time is up: one that is not (a password, no-learning or incognito field, or no
+        // field at all, which is unknown) takes the copy for good, whatever field follows
+        if (startDecision?.storeClipboard != true) pendingCopies.forEach { it.seenPrivateField = true }
     }
 
     /** What may be remembered for a copy made now: the window that started the last input, unless settings were loaded for a field since. */
@@ -110,6 +113,9 @@ class ClipboardHistoryManager(
      */
     private class PendingCopy(val text: String, val timestamp: Long, val sensitiveFlag: Boolean?) {
         lateinit var settle: Runnable
+
+        /** A field that does not allow a copy (or an unknown one) was started since the copy: the copy is never stored, even if a plain field follows. */
+        var seenPrivateField = false
     }
 
     private val pendingCopies = ArrayList<PendingCopy>()
@@ -173,8 +179,9 @@ class ClipboardHistoryManager(
     // The system reports a copy to the keyboard without telling which field it was made in, and an app can copy while its field takes the focus: the
     // report may come before the keyboard has started its input in that field (observed on the reference phone: a copy made at once when a password field
     // opens was stored, one made 300 ms later was not). So the field of the moment is not enough: a copy is stored only when the field allows it when the
-    // copy arrives AND still does when SETTLE_MILLIS have passed, or earlier when the history is about to be shown; if a start of input in a private field
-    // comes between, the copy is dropped (fail closed: a copy made just before the user moves into a private field is not kept).
+    // copy arrives, in every field that starts until SETTLE_MILLIS have passed, and when that time is up, or earlier when the history is about to be shown
+    // (fail closed: a copy made just before the user moves into a password, no-learning or incognito field is not kept, also when the user moves on to a
+    // plain field before the time is up).
     private fun fetchPrimaryClip() {
         val clipData = clipboardManager.primaryClip ?: return
         if (clipData.itemCount == 0) return
@@ -189,7 +196,7 @@ class ClipboardHistoryManager(
         val copy = PendingCopy(content.toString(), timeStamp, sensitiveFlag)
         copy.settle = Runnable {
             pendingCopies.remove(copy)
-            if (shouldStore(copy.text, copy.timestamp, copy.sensitiveFlag, fieldAllows = privacyDecision().storeClipboard)) {
+            if (!copy.seenPrivateField && shouldStore(copy.text, copy.timestamp, copy.sensitiveFlag, fieldAllows = privacyDecision().storeClipboard)) {
                 dao()?.addClip(copy.timestamp, copy.text)
                 scheduleExpiry()
             }

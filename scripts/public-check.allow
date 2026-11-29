@@ -21,3 +21,5 @@ licence-waive	^\[License\]\(#license\)	upstream README table of contents
 licence-ignore	app/src/main/assets/nextword/*	tokenizer vocabularies of third-party models: every word piece, including the words licence and copyright, on one line
 licence-waive	^Bouncy Castle \(org\.bouncycastle:bcprov-jdk18on 1\.81,	the library was updated to 1.87 (NOTICE); the line of 1.87 is recorded, this one stays in the baseline because the baseline never shrinks
 licence-waive	^The English gate is 79\.5 %	the glide gates were raised (INVARIANTS.md); the new line is recorded, this one stays in the baseline because the baseline never shrinks
+licence-waive	^Copyright \(c\) 2000-2023 The Legion of the Bouncy Castle Inc\.:	the copyright years of the licence of 1.87 end in 2026 (NOTICE); the new line is recorded, this one stays in the baseline because the baseline never shrinks
+licence-waive	^Microsoft Corporation \(licence from the project's GitHub licence file and the POM; checked 2026-11-12\)\. Prebuilt	the NOTICE entry of ONNX Runtime now says where its licence text ships in the APK; the new line is recorded, this one stays in the baseline because the baseline never shrinks

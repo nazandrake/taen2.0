@@ -64,7 +64,7 @@ Libraries (Apache-2.0 per their POMs): AndroidX, Jetpack Compose, kotlinx.serial
 com.github.skydoves:colorpicker-compose. com.android.tools:desugar_jdk_libs 2.1.5: GPL-2.0 with the Classpath Exception per
 its POM (OpenJDK-derived java.time backport), compatible with GPL-3.0-only through the exception.
 Bouncy Castle (org.bouncycastle:bcprov-jdk18on 1.87, https://www.bouncycastle.org), the Bouncy Castle licence (an MIT licence, SPDX MIT),
-Copyright (c) 2000-2023 The Legion of the Bouncy Castle Inc.: used for Argon2id only (the encrypted export, the PIN and the trigger word).
+Copyright (c) 2000-2026 The Legion of the Bouncy Castle Inc.: used for Argon2id only (the encrypted export, the PIN and the trigger word).
 The other POM licences were read for sh.calvin.reorderable and colorpicker-compose only; the AndroidX, Compose and Kotlin
 licences are the standard Apache-2.0 ones and are not re-verified per artifact.
 Native code in the APK: libjni_latinime.so (built from app/src/main/jni, AOSP LatinIME, Apache-2.0) and
@@ -78,7 +78,9 @@ CC BY-SA text in docs are confirmed removed.
 Voice typing: speech is recognised on the phone, nothing is sent anywhere
 -------------------------------------------------------------------------------------------
 - ONNX Runtime 1.27.0 (com.microsoft.onnxruntime:onnxruntime-android, https://github.com/microsoft/onnxruntime), MIT License, Copyright (c)
-  Microsoft Corporation (licence from the project's GitHub licence file and the POM; checked 2026-11-12). Prebuilt libonnxruntime.so and
+  Microsoft Corporation (licence from the project's GitHub licence file and the POM; checked 2026-11-12). The AAR carries no licence file, so the
+  licence text is shipped in the APK as assets/onnxruntime/LICENSE-ONNX-Runtime-MIT.txt (the LICENSE file of the 1.27.0 release, taken unchanged
+  from the official onnxruntime 1.27.0 Python package of the same build date). Prebuilt libonnxruntime.so and
   libonnxruntime4j_jni.so for arm64-v8a, taken from Maven Central and pinned by SHA-256 in gradle/verification-metadata.xml (AAR 077dec5e...);
   both are on privacy/native-libs.allow. CPU provider only. Version choice: the AARs of 1.22.0, 1.24.3 and 1.27.0 declare no permission and no
   network class; 1.30.0 and 1.31.1 add the INTERNET permission, a telemetry provider and an HTTP client (read from their manifests and

@@ -15,6 +15,8 @@ CANARIES = {
     "clip_password": "pwqzxcanary",  # copied while a password field has focus (never kept)
     "clip_race_pw": "qzracesecretx",  # copied by the helper the moment its password field opens, before the keyboard has started there (D6e: never kept)
     "clip_race_ctl": "qzracectlx",  # the same in a normal field (D6e: kept, the control)
+    "clip_move_pw": "qzmovesecretx",  # copied by the helper as its password field opens; a normal field opens 1 s later (D6f: never kept)
+    "clip_move_ctl": "qzmovectlx",  # the same with a normal field first (D6f: kept, the control)
     "clip_secure": "zqsecurecopyx",  # typed in a password field and copied with the keyboard's own keys while "Clipboard keys in password fields" is on (D6c; never kept, flagged sensitive)
     "clip_pinned": "pinqzxcanary",   # copied in a normal field, pinned, retention Forever (kept until the wipe, D6p and D13b)
     "clip_suggest": "suggqzxcanary",  # copied by the helper in a normal field with "Suggest clipboard content" on (D6d: offered in the next field, the control)
@@ -196,7 +198,7 @@ def clipboard_race_problems(history, history_shown, password_canaries, control_c
             problems.append("the control copy %s (normal field) is not in the history: the check has no positive control" % c)
     for c in password_canaries:
         if any(c in t for t in history):
-            problems.append("a copy made in a password field before the keyboard had started there is in the history: %s" % c)
+            problems.append("a copy made as a password field opened (before the keyboard started there, or with a normal field opened within the wait after it) is in the history: %s" % c)
     return problems
 
 

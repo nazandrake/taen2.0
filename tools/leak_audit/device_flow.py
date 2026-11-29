@@ -401,6 +401,10 @@ def a11y_and_overlay(run):
     base_ok = any(none_line in t for t in base_status) and not any(some_prefix in t for t in base_status)
     out.append(Result("T-D7", "D7 can fail: with no accessibility service on the status line says none and does not list a service", PASS if base_ok else FAIL,
                       "status none line shown: %s; service line shown: %s" % (any(none_line in t for t in base_status), any(some_prefix in t for t in base_status))))
+    # The keyboard forgets which services it warned about only at a start of input that finds none on. On the same install a run before left the helper
+    # in that memory, and the Settings screens above start no input in a field, so without this start the next run saw no new service and no toast.
+    run.field("normal")
+    time.sleep(2)
     # enable the helper's reading service; the keyboard warns when input starts in a field
     mark_connect = len(helper_log(run))
     d.sh("settings put secure enabled_accessibility_services %s/taen.audit.ReadService; settings put secure accessibility_enabled 1" % HELPER)
@@ -543,6 +547,34 @@ def clipboard_race_check(run):
     return verdict("D6e", "Clipboard race: a copy that reaches the keyboard before it has started in the password field it was made in is not stored, the same copy in a normal field is", problems,
                    "copies %s ms after the field was created: %d in a normal field are in the history, %d in a password field are not" % (
                        "/".join(str(x) for x in RACE_DELAYS_MS), len(control_canaries), len(password_canaries)), ["entries: %s" % entries])
+
+
+MOVE_ON_AFTER_S = 1.0  # a normal field opens this long after the first one: the keyboard has started in the first (0.3 to 0.6 s) and the 1.5 s wait is not over
+
+
+def clipboard_move_on_check(run):
+    """D6f: a copy that is made as a password field opens is not stored when the user moves on to a normal field before the wait of the keyboard is over
+    (found in review of 2.0.8: the keyboard compared the copy only with the field at the end of the wait, so the move to the plain field let it through).
+    The control: the same steps with a normal field first are stored."""
+    d = run.dev
+    password_canaries, control_canaries = [], []
+    for i in range(2):
+        control, secret = CANARIES["clip_move_ctl"] + str(i), CANARIES["clip_move_pw"] + str(i)
+        for focus, text, kept in (("normal", control, control_canaries), ("password", secret, password_canaries)):
+            run.field_attached("normal")
+            first = "am start %s -n %s --es focus %s --es copy '%s' --ei delay 0" % (dr.LAUNCH_FLAGS, HELPER_ACTIVITY, focus, text)
+            second = "am start %s -n %s --es focus normal" % (dr.LAUNCH_FLAGS, HELPER_ACTIVITY)
+            d.sh("%s; sleep %s; %s" % (first, MOVE_ON_AFTER_S, second))
+            time.sleep(4.5)
+            kept.append(text)
+    run.field("normal")
+    entries = run.clipboard_entries()
+    shown = bool(d.find("Close clipboard history", windows=True))
+    run.close_clipboard()
+    problems = dc.clipboard_race_problems(entries, shown, password_canaries, control_canaries)
+    return verdict("D6f", "Clipboard move-on: a copy made as a password field opens is not stored when a normal field opens within the wait, the same steps starting in a normal field are", problems,
+                   "%d copies that began in a normal field are in the history, %d that began in a password field are not (a normal field opened %s s later)" % (
+                       len(control_canaries), len(password_canaries), MOVE_ON_AFTER_S), ["entries: %s" % entries])
 
 
 def clipboard_entry_pin(d, pkg):
