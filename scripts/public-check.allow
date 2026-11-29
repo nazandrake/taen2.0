@@ -19,3 +19,5 @@ licence-waive	^Since the app is based on Apache 2.0 licensed AOSP Keyboard	upstr
 licence-waive	^The icon is licensed under \[Creative Commons BY-SA 4.0\]	upstream README text about the upstream icon, which is not shipped
 licence-waive	^\[License\]\(#license\)	upstream README table of contents
 licence-ignore	app/src/main/assets/nextword/*	tokenizer vocabularies of third-party models: every word piece, including the words licence and copyright, on one line
+licence-waive	^Bouncy Castle \(org\.bouncycastle:bcprov-jdk18on 1\.81,	the library was updated to 1.87 (NOTICE); the line of 1.87 is recorded, this one stays in the baseline because the baseline never shrinks
+licence-waive	^The English gate is 79\.5 %	the glide gates were raised (INVARIANTS.md); the new line is recorded, this one stays in the baseline because the baseline never shrinks

@@ -22,8 +22,8 @@ android {
         applicationId = "io.github.nazandrake.taen"
         minSdk = 30
         targetSdk = 37
-        versionCode = 16
-        versionName = "2.0.7"
+        versionCode = 17
+        versionName = "2.0.8"
         ndk {
             abiFilters.clear()
             // only 64-bit ARM (the Pixel 8 Pro and the reference test phone). ONNX Runtime adds 24 to 41 MB per ABI; a 32-bit or x86 build
@@ -144,7 +144,7 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.11.0")
 
     // Argon2id for the encrypted export. Only Argon2BytesGenerator and what it needs survive R8.
-    implementation("org.bouncycastle:bcprov-jdk18on:1.81")
+    implementation("org.bouncycastle:bcprov-jdk18on:1.87")
 
     // Voice typing: ONNX Runtime (MIT), CPU only. 1.27.0 is the newest release without the telemetry classes, INTERNET permission and
     // HTTP client that 1.30.0 and later add to the AAR (checked on the AARs, BUILDING.md section 8). The engine itself is plain Kotlin in

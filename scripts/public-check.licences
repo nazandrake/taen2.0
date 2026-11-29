@@ -68,6 +68,7 @@
 1	As a reminder, this data is going to be publicly shared under the CC BY-SA 4.0 license, and you won\'t be listed as an author to protect your privacy.\n\n
 1	Attribution-ShareAlike 4.0 International Public License ("Public
 1	Bouncy Castle (org.bouncycastle:bcprov-jdk18on 1.81, https://www.bouncycastle.org), the Bouncy Castle licence (an MIT licence, SPDX MIT),
+1	Bouncy Castle (org.bouncycastle:bcprov-jdk18on 1.87, https://www.bouncycastle.org), the Bouncy Castle licence (an MIT licence, SPDX MIT),
 1	Building in this image means accepting the Android SDK licences; that is the builder's own act.
 1	Bulgarian: Qwen3-0.6B, Qwen team, Alibaba Cloud (https://huggingface.co/Qwen/Qwen3-0.6B, commit c1899de289a04d12100db370d81485cdf75e47ca), Apache License 2.0 (the licence
 1	By exercising the Licensed Rights (defined below), You accept and agree
@@ -205,6 +206,7 @@
 1	The English gate is 79.5 % (Bulgarian 70 %): with the licensed dictionaries the English sample measures 79.6 %, which is within the
 1	The GNU General Public License does not permit incorporating your program
 1	The GNU General Public License is a free, copyleft license for
+1	The gates are English 80 % and Bulgarian 85 % (both layouts): with the licensed dictionaries the decision sample measures English 84.4 %,
 1	The icon is licensed under [Creative Commons BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). A [license file](LICENSE-CC-BY-SA-4.0) is also included.
 1	The in-APK catalogue of the optional downloads, assets/catalog/downloads.tsv (tab separated: id, kind, locale, size, SHA-256, URL, licence, source;
 1	The licenses for most software and other practical works are designed

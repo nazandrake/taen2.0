@@ -1,5 +1,24 @@
 # Changelog
 
+## 2.0.8
+
+- Glide typing finds the word you meant more often: the first and the last point of a swipe now count for more, because the finger lands on the first
+  letter and lifts on the last one. On generated swipes (no real swipes are measured) the first suggestion is right for 84.4 % of English words
+  (was 79.6 %) and for 89.6 % (was 87.4 %) and 89.2 % (was 85.6 %) of Bulgarian words on the phonetic and the BDS layout.
+- Stricter clipboard history: a copy is stored only if its field allows it when the copy arrives and again 1.5 seconds later. An app that copied the
+  moment its password field opened could get that copy stored, because Android can report a copy before the keyboard has started in the field.
+- Stricter when Android cannot say whether the phone was unlocked since it started: Taen counts it as locked. Before, the error could stop the keyboard.
+- The library that hashes the PIN and the export password (Bouncy Castle) is updated from 1.81 to 1.87; the advisories listed for 1.81 concern parts of it
+  that Taen does not include.
+
+Details:
+
+- Glide typing: the new cost is 0.5 * (d / (0.6 key))^2 for the first and again for the last touch point, d being its distance from the centre of the first
+  or the last letter. The old gates (English 79.5 %, Bulgarian 70 %) are now English 80 % and Bulgarian 85 %.
+- Clipboard history: a copy waits in memory (never written) for 1.5 seconds, or until you open the history; a screen lock or the end of the keyboard drops a
+  waiting copy. A copy that the field does not allow when it arrives is not held at all.
+- Voice typing keeps detecting the language from the speech: the speech model has no input for a language, so the keyboard language cannot be passed to it.
+
 ## 2.0.7
 
 - Voice typing uses your words: a word that is not in the dictionary becomes the word of your personal dictionary or of Taen's learned words
