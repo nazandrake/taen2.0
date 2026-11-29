@@ -10,6 +10,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
 import device_checks as dc  # noqa: E402
+import device_flow as fl  # noqa: E402
 import device_run as dr  # noqa: E402
 
 # the section of the real dump that names the keyboard's own state (the lines of the other sections are left out)
@@ -145,6 +146,38 @@ class CopyTest(unittest.TestCase):
     def test_no_confirmation_raises_so_the_check_is_a_gap_and_not_a_missing_control(self):
         with self.assertRaisesRegex(RuntimeError, "did not put the text on the clipboard"):
             run_with(Phone([dump()], copies=False)).copy_in_field("abc")
+
+
+class A11yWaitTest(unittest.TestCase):
+    """D7 and D7o read the keyboard's toasts through the helper's accessibility service: they wait for its own "connected" line, not a fixed time."""
+
+    def setUp(self):
+        self._log, self._sleep, self._time = fl.helper_log, fl.time.sleep, fl.time.time
+        fl.time.sleep = lambda s: None
+
+    def tearDown(self):
+        fl.helper_log, fl.time.sleep, fl.time.time = self._log, self._sleep, self._time
+
+    def test_it_returns_when_the_service_has_connected_after_the_mark(self):
+        calls = []
+        old = ["I AuditHelper: a11y service connected"]  # an earlier session's line: before the mark, not this one
+        fl.helper_log = lambda run: calls.append(1) or (old if len(calls) < 3 else old + ["I AuditHelper: a11y type=1", "I AuditHelper: a11y service connected"])
+        fl.wait_service_connected(None, mark=1)
+        self.assertEqual(len(calls), 3)
+
+    def test_a_connected_line_from_before_the_mark_does_not_count(self):
+        fl.helper_log = lambda run: ["I AuditHelper: a11y service connected"]
+        clock = iter(range(0, 1000))
+        fl.time.time = lambda: next(clock)
+        with self.assertRaisesRegex(RuntimeError, "did not connect"):
+            fl.wait_service_connected(None, mark=1, timeout=5)
+
+    def test_a_service_that_never_connects_raises(self):
+        fl.helper_log = lambda run: []
+        clock = iter(range(0, 1000))
+        fl.time.time = lambda: next(clock)
+        with self.assertRaisesRegex(RuntimeError, "did not connect"):
+            fl.wait_service_connected(None, mark=0, timeout=5)
 
 
 class CanaryTest(unittest.TestCase):

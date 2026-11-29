@@ -322,6 +322,17 @@ def toasts_since(run, mark, needle):
     return [l for l in helper_log(run)[mark:] if "class=android.widget.Toast" in l and needle in l]
 
 
+def wait_service_connected(run, mark, timeout=15):
+    """The helper's accessibility service has to be bound before the keyboard's toasts can be seen through it: waits for its own log line after line `mark`
+    (the helper_log length before the service was enabled), not for a fixed time. A service that does not connect raises (the check is a GAP)."""
+    end = time.time() + timeout
+    while time.time() < end:
+        if any("a11y service connected" in l for l in helper_log(run)[mark:]):
+            return
+        time.sleep(0.5)
+    raise RuntimeError("the helper's accessibility service did not connect within %d s" % timeout)
+
+
 STATUS_SCROLLS = 4  # a bound: the Status section is the last on the screen and has three lines (PrivacyScreen.kt), so one swipe of 800 px shows them
 
 
@@ -391,8 +402,10 @@ def a11y_and_overlay(run):
     out.append(Result("T-D7", "D7 can fail: with no accessibility service on the status line says none and does not list a service", PASS if base_ok else FAIL,
                       "status none line shown: %s; service line shown: %s" % (any(none_line in t for t in base_status), any(some_prefix in t for t in base_status))))
     # enable the helper's reading service; the keyboard warns when input starts in a field
+    mark_connect = len(helper_log(run))
     d.sh("settings put secure enabled_accessibility_services %s/taen.audit.ReadService; settings put secure accessibility_enabled 1" % HELPER)
-    time.sleep(3)
+    wait_service_connected(run, mark_connect)
+    time.sleep(1)
     mark = len(helper_log(run))
     run.field("normal")
     time.sleep(5)
