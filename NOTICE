@@ -80,7 +80,9 @@ Voice typing: speech is recognised on the phone, nothing is sent anywhere
 - ONNX Runtime 1.27.0 (com.microsoft.onnxruntime:onnxruntime-android, https://github.com/microsoft/onnxruntime), MIT License, Copyright (c)
   Microsoft Corporation (licence from the project's GitHub licence file and the POM; checked 2026-11-12). The AAR carries no licence file, so the
   licence text is shipped in the APK as assets/onnxruntime/LICENSE-ONNX-Runtime-MIT.txt (the LICENSE file of the 1.27.0 release, taken unchanged
-  from the official onnxruntime 1.27.0 Python package of the same build date). Prebuilt libonnxruntime.so and
+  from the official onnxruntime 1.27.0 Python package of the same build date), with its ThirdPartyNotices.txt unchanged as
+  assets/onnxruntime/ThirdPartyNotices.txt (the libraries built into libonnxruntime.so, among them protobuf, XNNPACK, cpuinfo, Eigen (MPL-2.0,
+  source: https://gitlab.com/libeigen/eigen), abseil, flatbuffers, ONNX, KleidiAI, GSL, nlohmann/json and SafeInt). Prebuilt libonnxruntime.so and
   libonnxruntime4j_jni.so for arm64-v8a, taken from Maven Central and pinned by SHA-256 in gradle/verification-metadata.xml (AAR 077dec5e...);
   both are on privacy/native-libs.allow. CPU provider only. Version choice: the AARs of 1.22.0, 1.24.3 and 1.27.0 declare no permission and no
   network class; 1.30.0 and 1.31.1 add the INTERNET permission, a telemetry provider and an HTTP client (read from their manifests and

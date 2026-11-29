@@ -554,7 +554,7 @@ MOVE_ON_AFTER_S = 1.0  # a normal field opens this long after the first one: the
 
 def clipboard_move_on_check(run):
     """D6f: a copy that is made as a password field opens is not stored when the user moves on to a normal field before the wait of the keyboard is over
-    (found in review of 2.0.8: the keyboard compared the copy only with the field at the end of the wait, so the move to the plain field let it through).
+    (2.0.8: the keyboard compared the copy only with the field at the end of the wait, so the move to the plain field let it through).
     The control: the same steps with a normal field first are stored."""
     d = run.dev
     password_canaries, control_canaries = [], []

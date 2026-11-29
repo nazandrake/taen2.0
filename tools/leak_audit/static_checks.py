@@ -12,7 +12,7 @@ NETWORK_PERMISSIONS = ("INTERNET", "ACCESS_NETWORK_STATE", "ACCESS_WIFI_STATE", 
 # one runtime permission (P20): asked for at the first tap on the voice key that can record, never at install or start.
 EXPECTED_PERMISSIONS = ("android.permission.VIBRATE", "android.permission.RECEIVE_BOOT_COMPLETED", "android.permission.RECORD_AUDIO", "{pkg}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION")
 
-# Components the merged manifest may export, with the reason (design P3 plus what the merged manifest really has; reviewed 2026-11-12).
+# Components the merged manifest may export, with the reason (design P3 plus what the merged manifest really has; checked 2026-11-12).
 EXPORTED_ALLOWED = {
     "helium314.keyboard.latin.LatinIME": "the input method service, protected by BIND_INPUT_METHOD",
     "helium314.keyboard.latin.spellcheck.AndroidSpellCheckerService": "spell-checker service, protected by BIND_TEXT_SERVICE; uses no personal words",
@@ -184,7 +184,7 @@ FILE_WRITER_PATTERNS = (
     r"Landroid/os/Environment;\.getExternal",
 )
 # The writer APIs the release dex may reference, with the reason. A reference to any other writer API (AtomicFile, Files.write, openFileOutput,
-# MediaStore, external storage, RandomAccessFile, FileWriter ...) is a FAIL: it needs a reviewed entry here and a P7 argument. The callers printed
+# MediaStore, external storage, RandomAccessFile, FileWriter ...) is a FAIL: it needs an entry here and a P7 argument. The callers printed
 # in the details come from dexdump; R8 merges classes, so a caller's name can be that of an unrelated class (the class-level owner view is in
 # privacyCheck, which scans the sources). Whether any of these ever writes plaintext user data is the device scan (D3), not this list.
 FILE_WRITER_ALLOWED = {
@@ -239,7 +239,7 @@ RADIO_SENSOR_PREFIXES = ("Landroid/bluetooth/", "Landroid/nfc/", "Landroid/locat
 def check_radios_sensors(dex):
     names = {c for c, _ in dex["methods"]} | set(dex["types"])
     hits = sorted(n for n in names if n.startswith(RADIO_SENSOR_PREFIXES))
-    # the one microphone API of the app (P20): AudioRecord reads samples into memory; it is listed so that a second user shows up in review
+    # the one microphone API of the app (P20): AudioRecord reads samples into memory; it is listed so that a second user shows up in this check
     mic = sorted(n for n in names if n.startswith("Landroid/media/AudioRecord"))
     return verdict("S6", "Release dex references no radio, location, camera, contacts, account or usage-stats API and no recorder or speech service (AudioRecord only)",
                    ["reference to " + h for h in hits],
