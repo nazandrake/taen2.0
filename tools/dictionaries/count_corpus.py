@@ -44,8 +44,9 @@ def main():
                 chunk_pairs[prev + "\t" + w] += 1
             prev, prev_end = w, m.end()
         if n % CHUNK == 0:
-            # a pair seen once in two million lines is dropped from this chunk: it keeps the memory bounded; a pair that ends up with five or more
-            # occurrences is almost always seen more than once in some chunk
+            # Approximation that keeps the memory bounded (exact counting of all distinct pairs does not fit in memory): within each block of
+            # CHUNK lines a pair seen only once is dropped unless it is already kept, so a pair is undercounted when its occurrences are spread
+            # one per block. Counts are never raised, so every pair that merge.py ships (counted 5 times or more) still has at least 5 counted occurrences.
             for k, v in chunk_pairs.items():
                 if v > 1 or k in pairs:
                     pairs[k] += v

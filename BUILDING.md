@@ -343,7 +343,10 @@ them from the inputs pinned in `tools/dictionaries/sources.lock` (URL, byte rang
 - the Leipzig word lists of aosp-dictionaries that the 2.0.8 files were compiled from, and that repository's dicttool (AOSP, Apache-2.0): compiled
   unchanged they give the 2.0.8 files byte for byte;
 - word and word-pair counts of film and series subtitles (OPUS OpenSubtitles2018; Bulgarian: the whole file, English: its first 40 million lines),
-  computed by `tools/dictionaries/count_corpus.py`. A pair is two words with only spaces between them, the case in which the keyboard predicts;
+  computed by `tools/dictionaries/count_corpus.py`. A pair is two words with only spaces between them, the case in which the keyboard predicts.
+  Pair counts are approximate, because exact counting of all distinct pairs does not fit in memory: within each block of 2,000,000 lines a pair seen
+  only once is dropped unless it is already kept, so a pair is undercounted when its occurrences are spread one per block. Counts are never raised,
+  so every shipped pair still has at least 5 counted occurrences;
 - `tools/dictionaries/merge.py`: words and pairs seen at least five times, words of the Leipzig list only (none is added). The most frequent
   everyday Bulgarian words (about 270: a subtitle frequency of at least 160 of 255) get that frequency when it is higher than before; a wider raise
   lowered the glide gate (`GlideQualityGateTest`, see the script). Both languages get each word's five most frequent next words first, the old

@@ -28,7 +28,7 @@ Details:
   (87.5 -> 89.8 %), English unchanged (93.5 %, 92.4 %). The Bulgarian strip after a space is no longer empty for lack of a word pair (was 6.2 %,
   7.4 %). The APK is about 2.3 MB larger (29.0 -> 31.4 MB). Licences and attribution: NOTICE.
 - Suggestions: "Always show suggestions" (Settings > Text correction) is now on by default. Web text fields still follow the app's request unless you also
-  turn off "Except web text". What may be learned in a field is decided as before: nothing in password, no-learning or incognito fields.
+  turn off "Don’t always show suggestions for web edit fields". What may be learned in a field is decided as before: nothing in password, no-learning or incognito fields.
 - Next-word model: nothing new is stored and no typing sample is kept; the learned words are the ones the keyboard already keeps (Settings > Privacy >
   Learning).
 

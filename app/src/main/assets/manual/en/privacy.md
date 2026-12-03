@@ -12,7 +12,7 @@ The app has no internet permission, no Wi-Fi or network-state permission, no con
 - If a file is damaged, or its key is lost for good, the file is deleted and starts empty. A temporary error never deletes anything: the data is unavailable until it works again.
 - **Learned words** are kept in memory and saved as one encrypted file for each language.
 - **Voice typing**: audio and text stay in memory, are cleared after use, and are never written or logged. Recognition runs on the phone ([Voice typing](page:voice)).
-- **Next-word models** read only the text before the cursor, keep nothing on disk and run only where learning is allowed ([Downloads](page:downloads)).
+- **Next-word models** read only the text before the cursor, keep nothing on disk and run only where learning is allowed; there they put your learned words first, and the model itself is never trained on your typing ([Downloads](page:downloads)).
 - **Your pictures** are stored encrypted, and location data is removed when you import them ([GIFs and stickers](page:media)).
 - The app keeps **no crash reports, no logs and no diagnostic files**.
 
@@ -28,7 +28,7 @@ Nothing is learned, no clipboard entry and no recent emoji is kept, and no learn
 
 Password fields also get no suggestion strip, no key previews and no clipboard suggestion.
 
-A field where an app asks for no suggestions is not on this list: with **Always show suggestions** on (the default) it shows suggestions and learns like any other field, as the usual phone keyboard does.
+A field where an app asks for no suggestions is not on this list: with **Always show suggestions** on (the default) it shows suggestions and learns like any other field, as the usual phone keyboard does. With that setting off, and in web fields while **Don’t always show suggestions for web edit fields** is on (the default), such a field shows no suggestions and learns only words typed by gliding.
 
 ## The locks
 
