@@ -62,7 +62,7 @@ Pressing shift removes the space that was added automatically. Default: off.
 Shows suggested words while you type. Shown only when the toolbar mode has a strip. Default: on. If it is off, there is no suggestion strip at all. See [Troubleshooting](page:troubleshooting).
 
 ### {#always_show_suggestions}
-Shows suggestions even when an app asks keyboards not to show them. Shown only when suggestions are on. Default: off. It may cause problems in some apps.
+Shows suggestions even when an app asks keyboards not to show them, as most phone keyboards do. Never in password fields. Shown only when suggestions are on. Default: on. If an app behaves oddly while you type, turn it off.
 
 ### {#always_show_suggestions_except_web_text}
 Does not force suggestions in web edit fields, which are a common cause of problems with the setting above. Shown only when **Always show suggestions** is on. Default: on.
