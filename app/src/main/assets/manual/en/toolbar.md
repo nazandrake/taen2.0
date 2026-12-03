@@ -31,7 +31,7 @@ Swipe down on the toolbar to close the keyboard. Shown only when the toolbar is 
 ## Keys
 
 ### {#toolbar_keys}
-Chooses which keys the toolbar shows and in what order: turn each on or off, and drag to reorder. Shown only in the modes that have a toolbar. By default the toolbar has Settings, Quick settings, Voice, Clipboard, Incognito, Undo, Redo, Select word, Select all, Clear all, Selection mode, Select next occurrence, Cursor on the next line, Copy, Paste, Left and Right.
+Chooses which keys the toolbar shows and in what order: turn each on or off, and drag to reorder. Shown only in the modes that have a toolbar. By default the toolbar has Clipboard, Emoji, Voice, Undo, Select all, One-handed mode and Settings.
 
 ### {#pinned_toolbar_keys}
 Chooses which keys stay on the strip next to the suggestions. Shown only in the modes that have a strip. By default only the Voice key is pinned. Pin the keys you use most.
@@ -51,7 +51,7 @@ While you press a toolbar key or a pinned key, a small label above it shows its 
 ## Behavior
 
 ### {#auto_show_toolbar}
-Opens the toolbar when you start typing in a field, or when text is selected. Shown only in the expandable mode. Default: off.
+Shows the toolbar keys in the strip while it has nothing else to show: when you start typing in a field, when text is selected, and when there are no suggestions (for example after a space with no next word, or in a field without suggestions). Suggestions take their place as soon as there are any. Not in password fields, unless Clipboard keys in password fields is on, and not in number fields, which have their own keys. Shown only in the expandable mode. Default: on.
 
 ### {#auto_hide_toolbar}
 Closes the toolbar when suggestions become available, so that the strip comes back while you type. Shown only in the expandable mode. Default: on. Turn it off if you want the toolbar to stay open until you close it.

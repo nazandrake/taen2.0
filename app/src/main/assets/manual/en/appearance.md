@@ -51,13 +51,13 @@ The width of the gap between the halves. Shown only when a split mode is on. Def
 The space between keys. Shown only when key borders are on. Default: 100 percent.
 
 ### {#keyboard_height_scale}
-The height of the keyboard. Default: 110 percent in portrait, 100 percent in landscape, so that the keys are easier to hit. A height you set yourself is kept. Set 100 percent to go back to the plain size.
+The height of the keyboard. Default: 110 percent in portrait (115 percent from Android 16), 100 percent in landscape, so that the keys are easier to hit. A height you set yourself is kept. Set 100 percent to go back to the plain size.
 
 ### {#bottom_row_scale}
 The height of the bottom row (the space bar row) compared to the others. Default: 100 percent.
 
 ### {#bottom_padding_scale}
-The empty space under the keyboard. Default: 100 percent in portrait, 0 in landscape. Raise it if your thumb hits the system gesture bar.
+The empty space under the keyboard. Default: 100 percent in portrait (150 percent from Android 16, where the system's bar with the hide and switch keyboard buttons is under the keys), 0 in landscape. Raise it if your thumb hits the system gesture bar.
 
 ### {#side_padding_scale}
 The empty space at the left and the right of the keyboard. Default: 0. Raise it if the keys at the edge are hard to reach or are covered by the curved edge of the screen.

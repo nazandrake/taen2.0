@@ -282,7 +282,7 @@
     <string name="action_none">Няма</string>
     <string name="space_swipe_move_cursor_entry">Преместване на курсора</string>
     <string name="var_toolbar_direction">Променлива посока на лентата с инструменти</string>
-    <string name="auto_show_toolbar_summary">Показване на лентата с инструменти, ако започне въвеждане или е избран текст</string>
+    <string name="auto_show_toolbar_summary">Показване на клавишите на лентата с инструменти, докато няма предложения за показване</string>
     <string name="var_toolbar_direction_summary">Обратна посока, когато е избран подтип клавиатура отдясно наляво</string>
     <string name="auto_show_toolbar">Автоматично показване на лентата с инструменти</string>
     <string name="dictionary_load_error">Грешка при зареждането на речниковия файл</string>

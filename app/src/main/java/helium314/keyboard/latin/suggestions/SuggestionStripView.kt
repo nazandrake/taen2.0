@@ -261,6 +261,31 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
         toolbarExpandKey.scaleX = (if (toolbarVisible) -1f else 1f) * direction
     }
 
+    /**
+     * "Auto show toolbar": the toolbar keys fill the strip while it has nothing else to show, as on the phone's own keyboard. The one place that
+     * decides it: not when the strip shows words or punctuation, a clipboard suggestion, the Paste chip, or the keys of a number field
+     * ([updateFieldKeys]); never in a password field that has no strip keys (PrivacyPolicy: the field keeps the strip of 2.0.9). Returns whether the
+     * toolbar is shown. Suggestions take its place again ("Auto hide toolbar").
+     */
+    fun autoShowToolbar(): Boolean {
+        val settings = Settings.getValues()
+        if (!settings.mAutoShowToolbar || !settings.mPrivacy.suggestionStrip) return false
+        if (!suggestedWords.isEmpty || isExternalSuggestionVisible || pasteChipView != null) return false
+        if (FieldText.isNumericField(settings.mInputAttributes.mInputType)) return false
+        setToolbarVisibility(true)
+        return true
+    }
+
+    /**
+     * The Paste chip came or went: the keys are laid out again. The chip shows in place of toolbar keys that fill the strip (as a clipboard
+     * suggestion does, "Auto hide toolbar"); once it is gone they fill the empty strip again ([autoShowToolbar]).
+     */
+    fun refreshPasteChip() {
+        updateFieldKeys()
+        if (pasteChipView == null) autoShowToolbar()
+        else if (Settings.getValues().mAutoHideToolbar) setToolbarVisibility(false)
+    }
+
     fun setSuggestions(suggestions: SuggestedWords, isRtlLanguage: Boolean) {
         clear()
         setRtl(isRtlLanguage)
@@ -360,7 +385,7 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
             val code = getCodeForToolbarKey(ToolbarKey.PASTE)
             if (code != KeyCode.UNSPECIFIED) listener.onCodeInput(code, Constants.SUGGESTION_STRIP_COORDINATE, Constants.SUGGESTION_STRIP_COORDINATE, false)
             listener.onPasteChipUsed()
-            updateFieldKeys()
+            refreshPasteChip()
             return
         }
         val tag = view.tag
@@ -531,10 +556,7 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
         setSuggestions(newSuggestedWords, direction != 1)
         suggestionsStrip.isVisible = true
 
-        // Show the toolbar if no suggestions are left and the "Auto show toolbar" setting is enabled
-        if (this.suggestedWords.isEmpty && Settings.getValues().mAutoShowToolbar) {
-            setToolbarVisibility(true)
-        }
+        autoShowToolbar() // no suggestion left: the toolbar keys take the strip
     }
 
     private fun clear() {

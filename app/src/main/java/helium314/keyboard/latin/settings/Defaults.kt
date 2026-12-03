@@ -46,7 +46,14 @@ object Defaults {
     }
 
     private const val DEFAULT_SIZE_SCALE = 1.0f // 100%
-    private const val PORTRAIT_HEIGHT_SCALE = 1.1f // 110%
+    /**
+     * Android 16 and later: the system's keyboard bar (hide keyboard, switch keyboard; 108 px on a Pixel 8 Pro) is under the keys, as under the phone's
+     * own keyboard. Reference: that keyboard on a Pixel 8 Pro (1008 x 2244 px): its window reaches 913 px up from the bottom of the screen and its
+     * bottom row ends 74 px above the bar. 115 % (715 px) and 150 % space under the keys put Taen's window and bottom row there (DefaultKeyboardSizeTest).
+     */
+    private val BAR_UNDER_KEYS = Build.VERSION.SDK_INT >= 36
+    private val PORTRAIT_HEIGHT_SCALE = if (BAR_UNDER_KEYS) 1.15f else 1.1f // 110 % before Android 16
+    private val PORTRAIT_BOTTOM_PADDING_SCALE = if (BAR_UNDER_KEYS) 1.5f else DEFAULT_SIZE_SCALE
     const val PREF_THEME_STYLE = KeyboardTheme.STYLE_MATERIAL
     fun PREF_ICON_STYLE(prefs: SharedPreferences) = prefs.getString(Settings.PREF_THEME_STYLE, PREF_THEME_STYLE)!!
     const val PREF_ACCENT_SHIFTED_ICON = false
@@ -100,14 +107,14 @@ object Defaults {
     @JvmField
     val PREF_SPLIT_SPACER_SCALE = Array(4) { DEFAULT_SIZE_SCALE }
     @JvmField
-    // taller keys in portrait (index = landscape + 2 * folded; landscape keeps its height): 110 %, measured on a 1080x1920 phone (keys 166 -> 183 px).
-    // Only the default moves: a height the user chose is stored under its own key and stays.
+    // taller keys in portrait (index = landscape + 2 * folded; landscape keeps its height): 110 %, measured on a 1080x1920 phone (keys 166 -> 183 px);
+    // 115 % from Android 16 (PORTRAIT_HEIGHT_SCALE). Only the default moves: a height the user chose is stored under its own key and stays.
     val PREF_KEYBOARD_HEIGHT_SCALE = arrayOf(PORTRAIT_HEIGHT_SCALE, DEFAULT_SIZE_SCALE, PORTRAIT_HEIGHT_SCALE, DEFAULT_SIZE_SCALE)
     @JvmField
     val PREF_BOTTOM_ROW_SCALE = Array(4) { DEFAULT_SIZE_SCALE }
     @JvmField
-    // DEFAULT_SIZE_SCALE for portrait, 0 for landscape (normal and folded)
-    val PREF_BOTTOM_PADDING_SCALE = arrayOf(DEFAULT_SIZE_SCALE, 0f, DEFAULT_SIZE_SCALE, 0f)
+    // portrait: 100 %, 150 % from Android 16 (PORTRAIT_BOTTOM_PADDING_SCALE); 0 for landscape (normal and folded)
+    val PREF_BOTTOM_PADDING_SCALE = arrayOf(PORTRAIT_BOTTOM_PADDING_SCALE, 0f, PORTRAIT_BOTTOM_PADDING_SCALE, 0f)
     @JvmField
     val PREF_SIDE_PADDING_SCALE = Array(8) { 0f }
     @JvmField
@@ -197,7 +204,7 @@ object Defaults {
     const val PREF_SHOW_TOOLBAR_KEY_NAMES = true
     val PREF_PINNED_TOOLBAR_KEYS = defaultPinnedToolbarPref
     val PREF_TOOLBAR_KEYS = defaultToolbarPref
-    const val PREF_AUTO_SHOW_TOOLBAR = false
+    const val PREF_AUTO_SHOW_TOOLBAR = true // 2.0.10: the toolbar keys fill the strip while it has nothing to show, as on the phone's own keyboard (upstream: off)
     const val PREF_AUTO_HIDE_TOOLBAR = true // the toolbar opened with the chevron replaces the strip: it must give way when suggestions appear (upstream: off)
     val PREF_CLIPBOARD_TOOLBAR_KEYS = defaultClipboardToolbarPref
     const val PREF_ABC_AFTER_EMOJI = false

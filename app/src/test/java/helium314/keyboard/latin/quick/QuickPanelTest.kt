@@ -6,6 +6,7 @@ import helium314.keyboard.latin.profiles.KeyClass
 import helium314.keyboard.latin.profiles.ProfileKeys
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -84,6 +85,7 @@ class QuickPanelTest {
         assertEquals(true, QuickSettings.toggle(de, QuickControl.NUMBER_ROW, portrait)) // positive control
     }
 
+    @Config(sdk = [34]) // the portrait default height of Android 15 and earlier (110 %; 115 % from Android 16): the values below step from it
     @Test fun e2HeightMovesInStepsOfFiveHundredthsAndStaysBetweenThreeTenthsAndOneAndAHalf() {
         val key = "keyboard_height_scale_false_false"
         fun step(from: Float?, up: Boolean): Pair<Float, List<Map<String, Any?>>> {

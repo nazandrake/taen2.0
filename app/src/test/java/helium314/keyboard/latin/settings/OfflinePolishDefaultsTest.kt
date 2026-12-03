@@ -30,10 +30,11 @@ class OfflinePolishDefaultsTest {
         assertTrue(Defaults.PREF_AUTO_CORRECTION)
     }
 
-    @Test fun theToolbarClosesWhenSuggestionsAppear() {
+    @Test fun theToolbarFillsTheEmptyStripAndClosesWhenSuggestionsAppear() {
         // the toolbar (chevron key) replaces the suggestion strip; without this it stays open after a toolbar key and no word shows until the chevron is tapped again
         assertTrue(Defaults.PREF_AUTO_HIDE_TOOLBAR)
-        assertFalse(Defaults.PREF_AUTO_SHOW_TOOLBAR) // control: it does not open by itself
+        // 2.0.10: the toolbar keys fill the strip while it has nothing to show, as on the phone's own keyboard (was off: an empty strip)
+        assertTrue(Defaults.PREF_AUTO_SHOW_TOOLBAR)
     }
 
     @Test fun autospaceAfterTypedPunctuationStaysOptIn() {
@@ -47,12 +48,14 @@ class OfflinePolishDefaultsTest {
         assertEquals(-1, Defaults.PREF_VIBRATION_DURATION_SETTINGS) // the system default strength until the user changes it
     }
 
-    @Test fun theIncognitoKeyIsOnTheToolbarOfANewInstall() {
+    // 2.0.10: the keys that fill the empty strip, in this order; all fit a 360 dp wide phone without scrolling. The incognito key (one tap away
+    // since 1.x) and the other keys of the former set are one setting away (Settings > Toolbar); a set the user stored is kept (FieldKeysTest).
+    @Test fun theToolbarOfANewInstallHasTheKeysThatFillTheEmptyStrip() {
         val context: Context = ApplicationProvider.getApplicationContext()
+        context.prefs().edit().clear().commit()
         val fresh = getEnabledToolbarKeys(context.prefs())
-        assertTrue(ToolbarKey.INCOGNITO in fresh, "incognito key: $fresh")
-        assertTrue(ToolbarKey.CLIPBOARD in fresh && ToolbarKey.UNDO in fresh) // control: the other defaults are still there
-        assertFalse(ToolbarKey.CLEAR_CLIPBOARD in fresh)
+        assertEquals(listOf(ToolbarKey.CLIPBOARD, ToolbarKey.EMOJI, ToolbarKey.VOICE, ToolbarKey.UNDO, ToolbarKey.SELECT_ALL, ToolbarKey.ONE_HANDED,
+            ToolbarKey.SETTINGS), fresh)
     }
 
     // A language key on the main layout, English and Bulgarian (phonetic) enabled on a new install.

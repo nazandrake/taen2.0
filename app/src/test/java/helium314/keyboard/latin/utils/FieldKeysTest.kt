@@ -14,18 +14,19 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-/** Select all and clear all are toolbar keys: on in the default set, with their own codes. */
+/** Select all and clear all are toolbar keys with their own codes; select all is in the default set (clear all and paste are on the strip of number fields). */
 @RunWith(RobolectricTestRunner::class)
 class FieldKeysTest {
     private val context: Context get() = ApplicationProvider.getApplicationContext()
 
-    @Test fun selectAllAndClearAllAreOnInTheDefaultToolbar() {
+    // 2.0.10: the default toolbar is the set that fills the empty strip (OfflinePolishDefaultsTest); clear all and paste left it
+    @Test fun selectAllIsOnInTheDefaultToolbar() {
         context.prefs().edit { clear() }
         val keys = getEnabledToolbarKeys(context.prefs())
         assertTrue(ToolbarKey.SELECT_ALL in keys, "$keys")
-        assertTrue(ToolbarKey.CLEAR_ALL in keys, "$keys")
-        assertTrue(ToolbarKey.PASTE in keys) // control: the keys that were there stay
-        assertFalse(ToolbarKey.CLEAR_CLIPBOARD in keys) // the clipboard history key is another key
+        assertFalse(ToolbarKey.CLEAR_ALL in keys, "$keys")
+        assertFalse(ToolbarKey.PASTE in keys, "$keys")
+        assertTrue(ToolbarKey.CLIPBOARD in keys) // the clipboard history key
     }
 
     @Test fun theKeysSendTheirOwnCodes() {
@@ -37,15 +38,16 @@ class FieldKeysTest {
     @Test fun aKeyThatIsNewToAnExistingPreferenceStartsAsItsDefaultSays() {
         fun without(pref: String, key: String) = pref.split(Separators.ENTRY).filterNot { it.startsWith(key + Separators.KV) }.joinToString(Separators.ENTRY)
         val prefs = context.prefs()
-        // an installation from before the key existed: no CLEAR_ALL anywhere, and select all stored as off
+        // an installation from before the keys existed: no EMOJI and no CLEAR_ALL anywhere, and select all stored as off
         prefs.edit {
-            putString(Settings.PREF_TOOLBAR_KEYS, without(defaultToolbarPref, "CLEAR_ALL").replace("SELECT_ALL:true", "SELECT_ALL:false"))
-            putString(Settings.PREF_PINNED_TOOLBAR_KEYS, without(defaultPinnedToolbarPref, "CLEAR_ALL"))
+            putString(Settings.PREF_TOOLBAR_KEYS, without(without(defaultToolbarPref, "EMOJI"), "CLEAR_ALL").replace("SELECT_ALL:true", "SELECT_ALL:false"))
+            putString(Settings.PREF_PINNED_TOOLBAR_KEYS, without(without(defaultPinnedToolbarPref, "EMOJI"), "CLEAR_ALL"))
         }
-        assertFalse(ToolbarKey.CLEAR_ALL in getEnabledToolbarKeys(prefs), "control: the key is missing before the upgrade")
+        assertFalse(ToolbarKey.EMOJI in getEnabledToolbarKeys(prefs), "control: the key is missing before the upgrade")
         upgradeToolbarPrefs(prefs)
-        assertTrue(ToolbarKey.CLEAR_ALL in getEnabledToolbarKeys(prefs), "on in the toolbar, as the toolbar default says")
-        assertFalse(ToolbarKey.CLEAR_ALL in getPinnedToolbarKeys(prefs), "off among the pinned keys, as their default says")
+        assertTrue(ToolbarKey.EMOJI in getEnabledToolbarKeys(prefs), "on in the toolbar, as the toolbar default says")
+        assertFalse(ToolbarKey.CLEAR_ALL in getEnabledToolbarKeys(prefs), "off in the toolbar, as the toolbar default says")
+        assertFalse(ToolbarKey.EMOJI in getPinnedToolbarKeys(prefs), "off among the pinned keys, as their default says")
         assertFalse(ToolbarKey.SELECT_ALL in getEnabledToolbarKeys(prefs), "a stored choice is kept")
         assertTrue(ToolbarKey.VOICE in getPinnedToolbarKeys(prefs))
     }

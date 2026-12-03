@@ -19,6 +19,7 @@ import helium314.keyboard.keyboard.KeyboardSwitcher
 import helium314.keyboard.keyboard.internal.keyboard_parser.floris.KeyCode
 import helium314.keyboard.latin.LatinIME
 import helium314.keyboard.latin.common.Constants
+import helium314.keyboard.latin.common.Constants.Separators
 import helium314.keyboard.latin.R
 import helium314.keyboard.latin.ShadowFacilitator2
 import helium314.keyboard.latin.database.ClipboardDao
@@ -53,6 +54,8 @@ class ToolbarKeyBubbleWiringTest {
         ShadowInputMethodService.reset()
         val ime = Robolectric.setupService(LatinIME::class.java)
         Settings.init(ime)
+        // a toolbar set the user stored: every key below, so every label is checked (the default set of 2.0.10 has seven of them)
+        ime.prefs().edit().putString(Settings.PREF_TOOLBAR_KEYS, toolbarKeys.keys.joinToString(Separators.ENTRY) { it.name + Separators.KV + true }).commit()
         KeyboardSwitcher.getInstance().onCreateInputView(ime, true)
         try {
             test(ime)
@@ -119,9 +122,9 @@ class ToolbarKeyBubbleWiringTest {
 
     // ---- pass 2: the whole behaviour ------------------------------------------------------------------------------------------
 
-    /** The name of the key and what its long press does, by hand, for the keys of the default toolbar. */
+    /** The name of the key and what its long press does, by hand, for the keys of the toolbar set stored in [withKeyboard]. */
     private val dot = "·"
-    private val defaultToolbar = mapOf(
+    private val toolbarKeys = mapOf(
         ToolbarKey.SETTINGS to "Settings",
         ToolbarKey.QUICK_SETTINGS to "Quick settings",
         ToolbarKey.VOICE to "Voice input $dot hold: Speak",
@@ -139,16 +142,18 @@ class ToolbarKeyBubbleWiringTest {
         ToolbarKey.PASTE to "Paste $dot hold: Clipboard",
         ToolbarKey.LEFT to "Left $dot hold: Repeat",
         ToolbarKey.RIGHT to "Right $dot hold: Repeat",
+        ToolbarKey.EMOJI to "Emoji",
+        ToolbarKey.ONE_HANDED to "One-handed mode",
     )
 
     @Test fun everyKeyOfTheToolbarShowsItsOwnLabel() = withKeyboard { ime ->
         startField(ime)
         val toolbar = strip(ime).findViewById<ViewGroup>(R.id.toolbar)
         val shown = (0 until toolbar.childCount).map { toolbar.getChildAt(it) }.filter { it.tag is ToolbarKey }
-        assertEquals(defaultToolbar.keys, shown.map { it.tag as ToolbarKey }.toSet(), "positive control: the toolbar has the default keys")
+        assertEquals(toolbarKeys.keys, shown.map { it.tag as ToolbarKey }.toSet(), "positive control: the toolbar has the stored keys")
         for (view in shown) {
             touch(view, MotionEvent.ACTION_DOWN)
-            assertEquals(listOf(defaultToolbar.getValue(view.tag as ToolbarKey)), bubbles(ime), "${view.tag}")
+            assertEquals(listOf(toolbarKeys.getValue(view.tag as ToolbarKey)), bubbles(ime), "${view.tag}")
             touch(view, MotionEvent.ACTION_CANCEL)
             assertEquals(emptyList(), bubbles(ime), "${view.tag} released")
         }

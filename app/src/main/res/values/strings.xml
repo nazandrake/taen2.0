@@ -1140,7 +1140,7 @@ New dictionary:
     <!-- Title of the setting for showing the toolbar automatically -->
     <string name="auto_show_toolbar">Auto show toolbar</string>
     <!-- Description of the setting for showing the toolbar automatically -->
-    <string name="auto_show_toolbar_summary">Show the toolbar if input starts or text is selected</string>
+    <string name="auto_show_toolbar_summary">Show the toolbar keys while the strip has no suggestions to show</string>
     <!-- Title of the setting for hiding the toolbar automatically -->
     <string name="auto_hide_toolbar">Auto hide toolbar</string>
     <!-- Description of the setting for hiding the toolbar automatically -->

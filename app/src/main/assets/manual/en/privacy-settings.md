@@ -19,7 +19,7 @@ Deletes, after a confirmation, every word and shortcut of your personal dictiona
 ## Incognito
 
 ### {#always_incognito_mode}
-Turns on incognito for every field: nothing is learned, no clipboard entry or recent emoji is kept, and your learned words are not suggested. The same switch is also found under Advanced. Default: off. Turn it on when you want to type something without leaving a trace, and off again after. The incognito key on the toolbar switches it with one tap ([Toolbar](page:toolbar)).
+Turns on incognito for every field: nothing is learned, no clipboard entry or recent emoji is kept, and your learned words are not suggested. The same switch is also found under Advanced. Default: off. Turn it on when you want to type something without leaving a trace, and off again after. The incognito key, which you can add to the toolbar, switches it with one tap ([Toolbar](page:toolbar)).
 
 ### {#incognito_apps}
 A list of apps in which Taen is always incognito. Open it and type the package names, one per line (for example `org.example.bank`), at most as many as the dialog says. Entries that are not valid are dropped. The list is stored encrypted. Putting an app on the list also forgets the language that was remembered for it. Default: empty. Use it for banking, health and messaging apps.
