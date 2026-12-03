@@ -1,0 +1,5 @@
+# Words that tools/dictionaries/merge.py never adds as a predicted next word for English (one per line, lower case). Words the Leipzig list
+# flags as possibly offensive are left out by the script already; these are slurs it does not flag (reviewed against the build's next words, 2.0.9).
+nigga
+retard
+retarded

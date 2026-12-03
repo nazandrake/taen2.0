@@ -4,7 +4,7 @@ A dictionary is the list of words that Taen uses for suggestions, autocorrect an
 
 ## Built-in dictionaries
 
-English and Bulgarian dictionaries are part of the app. They come from word lists of the Leipzig Corpora Collection (CC BY 4.0), made into dictionaries by the HeliBoard dictionaries project. A language without a dictionary can still be typed; Taen then suggests only words that you have typed before.
+English and Bulgarian dictionaries are part of the app. They are built from word lists of the Leipzig Corpora Collection (CC BY 4.0), made into dictionaries by the HeliBoard dictionaries project, and word counts from the OPUS OpenSubtitles corpus, which make everyday words and the next words of conversation more likely. See NOTICE. A language without a dictionary can still be typed; Taen then suggests only words that you have typed before.
 
 ## Add-on dictionaries
 

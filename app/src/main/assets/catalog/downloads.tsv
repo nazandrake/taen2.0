@@ -1,8 +1,8 @@
 # Optional downloads of Taen. Dictionaries of Helium314/aosp-dictionaries (Codeberg), pinned to commit ff0cd52be8d9530200fefe8b296c53d4f662091e (2026-10-08).
 # Columns (tab separated): id, kind, locale, size in bytes, SHA-256, URL (https, commit-pinned), licence, source of the licence statement.
 # This file is app/src/main/assets/catalog/downloads.tsv too; DownloadCatalogTest keeps them equal and checks every row. Hashes were measured by downloading the files with curl on 2026-11-16.
-# The two dictionaries are also the ones bundled in the APK (app/src/main/assets/dicts/main_bg.dict and main_en-GB.dict, the same bytes); the rows let a user
-# reinstall them. Measured with tools/dict-eval.sh (words / pairs / OOV / typo fix / next word):
+# Until 2.0.8 the two dictionaries were also the ones bundled in the APK (the same bytes). Since 2.0.9 the APK's app/src/main/assets/dicts/main_bg.dict and
+# main_en-GB.dict are rebuilt from the same word lists with conversational word frequencies and word pairs (tools/build-dicts.sh); these rows are the plain lists. Measured with tools/dict-eval.sh (words / pairs / OOV / typo fix / next word):
 #   bg  8086140 B: 898049 words / 129913 pairs / OOV 8.68 pct / typo fix 84.0 pct / next word 6.9 pct
 #   en-GB 3344583 B: 386504 / 123996 / 2.10 pct / 91.5 pct / 5.0 pct
 # Not listed: main_en_us__experimental.dict (279914 words but only 104702 pairs, next word 5.5 pct).

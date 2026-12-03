@@ -40,12 +40,20 @@ Bundled data and libraries
 --------------------------
 Dictionaries, app/src/main/assets/dicts/main_*.dict (2 files):
 - main_en-GB.dict and main_bg.dict: main_en_gb__experimental.dict and main_bg__experimental.dict of
-  https://codeberg.org/Helium314/aosp-dictionaries at commit ff0cd52be8d9530200fefe8b296c53d4f662091e (unchanged copies, SHA-256 in
-  tools/downloads.lock). "created using wordlist.py and wordlist_combined.py, using word lists available at
+  https://codeberg.org/Helium314/aosp-dictionaries at commit ff0cd52be8d9530200fefe8b296c53d4f662091e (rebuilt by tools/build-dicts.sh from their
+  word lists, see below). "created using wordlist.py and wordlist_combined.py, using word lists available at
   https://wortschatz.uni-leipzig.de/en/download/", "license: source lists under CC BY 4.0" (lines 1 and 2 of
   wordlists/main_en_GB__experimental.source and wordlists/main_bg__experimental.source at that commit). Attribution: Leipzig
   Corpora Collection, Universitaet Leipzig (https://wortschatz.uni-leipzig.de), CC BY 4.0; the compiled dictionaries are derived works
-  of those lists. app/src/test/resources/glide/en.tsv.gz and bg.tsv.gz are the word lists of these two files (tools/gen-glide-fixtures.sh).
+  of those lists.
+  Rebuilt in 2.0.9 by tools/build-dicts.sh (inputs, sizes and SHA-256 in tools/dictionaries/sources.lock) from the word lists of those two files
+  (wordlists/main_en_GB__experimental.combined and wordlists/main_bg__experimental.combined at that commit) with word frequencies (Bulgarian) and
+  word pairs (both) from the counts below, and compiled with dicttool of the same repository (AOSP, Apache-2.0), which runs on the build machine
+  only. No word was added.
+  Word and word-pair counts computed from the OPUS OpenSubtitles corpus (OpenSubtitles2018, https://opus.nlpl.eu/OpenSubtitles; P. Lison and
+  J. Tiedemann, LREC 2016), texts from http://www.opensubtitles.org/; no text is included. Only words and word pairs seen at least five times are
+  used; the corpus is deleted after the build.
+  app/src/test/resources/glide/en.tsv.gz and bg.tsv.gz are the word lists of these two files (tools/gen-glide-fixtures.sh).
 The other HeliBoard dictionaries (the older AOSP and OpenBoard word lists) are not bundled because no licence statement is published
 for them. Other languages can be added by the user from a dictionary file (Settings > Languages).
 Emoji data: app/src/main/assets/emoji/*.txt are lists of emoji code points (the Unicode emoji set), no text of a licence
@@ -121,7 +129,8 @@ Optional dictionary downloads: NOT in the APK, fetched by the user with the brow
 - Source: https://codeberg.org/Helium314/aosp-dictionaries at commit ff0cd52be8d9530200fefe8b296c53d4f662091e (2026-10-08); tools/downloads.lock lists address, size and
   SHA-256 of every file, the app checks them before installing. Repository licence file: GNU General Public License v3 (LICENSE, first line "GNU GENERAL PUBLIC LICENSE
   Version 3"). Each file's own statement is its wordlists/<name>.source, quoted in tools/downloads.lock.
-- main_bg__experimental.dict and main_en_gb__experimental.dict (the two files in tools/downloads.lock; main_en_us__experimental.dict measured worse than the dictionary in the APK and is not
+- main_bg__experimental.dict and main_en_gb__experimental.dict (the two files in tools/downloads.lock: the Leipzig lists as they are, without the
+  conversational frequencies and word pairs of the dictionaries in the APK since 2.0.9; main_en_us__experimental.dict measured worse than the dictionary in the APK and is not
   listed): "created using wordlist.py and wordlist_combined.py, using word lists available at https://wortschatz.uni-leipzig.de/en/download/", "license: source lists under CC BY 4.0"
   (lines 1 and 2 of wordlists/main_bg__experimental.source and wordlists/main_en_GB__experimental.source at that commit). Attribution: Leipzig Corpora Collection, Universität
   Leipzig (https://wortschatz.uni-leipzig.de); the compiled dictionary is a derived work of those lists. Held-out text of the evaluation (tools/dict-eval.sh): Leipzig Wikipedia samples
