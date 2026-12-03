@@ -132,8 +132,10 @@ enum class ToolbarMode {
 
 val toolbarKeyStrings = entries.associateWithTo(EnumMap(ToolbarKey::class.java)) { it.toString().lowercase(Locale.US) }
 
+// 2.0.10: the keys that fill the empty strip ("Auto show toolbar"); all seven fit a 360 dp wide phone without scrolling (36 dp each); the others stay
+// one setting away (Settings > Toolbar)
 val defaultToolbarPref by lazy {
-    val default = listOf(SETTINGS, QUICK_SETTINGS, VOICE, CLIPBOARD, INCOGNITO, UNDO, REDO, SELECT_WORD, SELECT_ALL, CLEAR_ALL, SELECT_MODE, NEXT_OCCURRENCE, CARET_BELOW, COPY, PASTE, LEFT, RIGHT) // incognito one tap away
+    val default = listOf(CLIPBOARD, EMOJI, VOICE, UNDO, SELECT_ALL, ONE_HANDED, SETTINGS)
     val others = entries.filterNot { it in default || it == CLOSE_HISTORY }
     default.joinToString(Separators.ENTRY) { it.name + Separators.KV + true } + Separators.ENTRY +
             others.joinToString(Separators.ENTRY) { it.name + Separators.KV + false }

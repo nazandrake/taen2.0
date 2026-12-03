@@ -86,6 +86,7 @@ class QuickPanelWiringTest {
         assertEquals(KeyCode.QUICK_SETTINGS, getCodeForToolbarKey(ToolbarKey.QUICK_SETTINGS))
     }
 
+    @Config(sdk = [34]) // the portrait default height of Android 15 and earlier (110 %; 115 % from Android 16): the values below step from it
     @Test fun theControlsWriteThePreferencesAndTheReloadTheyCauseKeepsThePanelOpen() = withKeyboard { ime, ctx ->
         val switcher = KeyboardSwitcher.getInstance()
         val panel = assertNotNull(switcher.quickPanelView)

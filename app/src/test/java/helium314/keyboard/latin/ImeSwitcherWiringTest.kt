@@ -17,6 +17,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import android.content.Context
+import android.view.WindowInsets
 import android.view.inputmethod.InputMethodInfo
 import android.view.inputmethod.InputMethodManager
 import helium314.keyboard.latin.utils.SubtypeSettings
@@ -24,6 +25,7 @@ import kotlin.test.AfterTest
 import kotlin.test.assertEquals
 import kotlin.test.Test
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 /**
@@ -40,7 +42,6 @@ class ImeSwitcherWiringTest {
         }
         service = null
         ImeSwitcher.requested = false
-        ImeSwitcher.hiddenBarHeight = 0
         Privacy.forgetCachedState()
         ClipboardDao.forgetInstance()
         ShadowInputMethodService.reset()
@@ -125,12 +126,10 @@ class ImeSwitcherWiringTest {
     @Test fun aKeyboardTaenCannotSeeStillCountsAsSomethingToSwitchTo() {
         val ime = service()
         oneLanguageAndAKeyboardTaenCannotSee(ime)
-        assertTrue(ime.wantsOwnImeSwitcher(), "the system offers the next keyboard: the system's bar is replaced by the language key")
         ime.onCustomImeSwitcherButtonRequestedVisible(true)
         ime.switchToNextSubtype()
         assertEquals(1, ShadowInputMethodService.switchedToNextKeyboard, "a tap goes to the keyboard Taen cannot see")
         ShadowInputMethodService.offersNextKeyboard = false // the other keyboard is turned off: one Taen language and nothing else
-        assertFalse(ime.wantsOwnImeSwitcher(), "nothing to switch to: the system's bar stays")
         ime.switchToNextSubtype()
         assertEquals(1, ShadowInputMethodService.switchedToNextKeyboard, "nothing to switch to: a tap does nothing (the count above is the control)")
     }
@@ -145,25 +144,54 @@ class ImeSwitcherWiringTest {
         assertEquals(1, ShadowInputMethodManager2.pickersShown, "and no picker opens (the count above is the control)")
     }
 
-    // the keyboard window of a Pixel 8 Pro reports a system bar of 48 dp = 108 px (2.25 px per dp)
-    @Test fun whileTheSystemBarIsLeftOutItsHeightIsLeftFreeUnderTheKeys() {
-        val ime = service()
-        ImeSwitcher.hiddenBarHeight = 108
-        val wrapper = KeyboardSwitcher.getInstance().wrapperView
-        assertEquals(0, wrapper.paddingBottom, "positive control: the system shows its bar, nothing is added")
-        ime.onCustomImeSwitcherButtonRequestedVisible(true)
-        assertEquals(108, wrapper.paddingBottom, "the system's bar is replaced by the language key: its height stays free under the keys")
-        ime.onCustomImeSwitcherButtonRequestedVisible(false)
-        assertEquals(0, wrapper.paddingBottom, "the bar is back: the space goes again")
+    /**
+     * The visibility that the keyboard window asks for its caption bar, which is the system's keyboard bar of Android 16 (hide keyboard, switch
+     * keyboard): the window's insets controller (hidden getter, read by reflection).
+     */
+    private fun barRequested(ime: LatinIME): Boolean {
+        val controller = assertNotNull(ime.window.window?.insetsController)
+        val types = controller.javaClass.getMethod("getRequestedVisibleTypes").invoke(controller) as Int
+        return types and WindowInsets.Type.captionBar() != 0
     }
 
-    @Test fun theSystemBarIsReplacedOnlyWhenThereIsSomethingToSwitchTo() {
+    // ---- the system's bar stays under the keys (2.0.10) -----------------------------------------------------------------------
+
+    @Test fun withSomethingToSwitchToTheSystemBarStaysUnderTheKeys() {
         val ime = service()
-        assertTrue(ime.wantsOwnImeSwitcher(), "several languages: the key switches between them")
+        assertTrue(SubtypeSettings.getEnabledSubtypes(true).size > 1, "positive control: two languages, something to switch to")
+        val controller = assertNotNull(ime.window.window?.insetsController)
+        controller.hide(WindowInsets.Type.captionBar())
+        assertFalse(barRequested(ime), "positive control: the reading sees a bar that is left out")
+        controller.show(WindowInsets.Type.captionBar())
+        ime.onWindowShown()
+        assertTrue(barRequested(ime), "the keyboard leaves the system's bar where it is")
+    }
+
+    @Test fun withOneLanguageTheSystemBarStaysWithAnotherKeyboardAndWithTaenAlone() {
+        val ime = service()
         oneLanguageAndAnotherKeyboard(ime)
-        assertTrue(ime.wantsOwnImeSwitcher(), "one language and another keyboard: the key goes to that keyboard")
+        ime.onWindowShown()
+        assertTrue(barRequested(ime), "one language and another keyboard: the system's bar (its switcher goes to that keyboard)")
         val imm = ime.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
         shadowOf(imm).setEnabledInputMethodInfoList(listOf(imm.inputMethodList.first()))
-        assertFalse(ime.wantsOwnImeSwitcher(), "one language and no other keyboard: the system's bar stays")
+        ime.onWindowShown()
+        assertTrue(barRequested(ime), "Taen alone with one language: the system's bar (hide keyboard)")
+    }
+
+    // the language key stays Taen's own: with the system's bar shown nobody asks for a switcher, the key follows the setting and a tap cycles Taen's
+    // languages without leaving Taen; with one language it is not on the keyboard (the system's switcher is in the bar)
+    @Test fun withTheSystemBarTheLanguageKeyCyclesTaensLanguagesAndStaysInTaen() {
+        val ime = service()
+        ime.onWindowShown()
+        assertFalse(ImeSwitcher.requested, "the system asks for no switcher of the keyboard's own")
+        Settings.getInstance().loadSettings(ime, Settings.getValues().mLocale, Settings.getValues().mInputAttributes)
+        assertTrue(Settings.getValues().isLanguageSwitchKeyEnabled, "two languages: the language key is on the keyboard (default setting)")
+        val before = RichInputMethodManager.getInstance().currentSubtype.locale
+        ime.switchToNextSubtype()
+        assertEquals(0, ShadowInputMethodService.switchedToNextKeyboard, "a tap stays in Taen")
+        assertTrue(RichInputMethodManager.getInstance().currentSubtype.locale != before, "and switches to the other language: $before")
+        oneLanguageAndAnotherKeyboard(ime)
+        Settings.getInstance().loadSettings(ime, Settings.getValues().mLocale, Settings.getValues().mInputAttributes)
+        assertFalse(Settings.getValues().isLanguageSwitchKeyEnabled, "one language: no language key, the switcher is the system's")
     }
 }

@@ -28,7 +28,6 @@ import android.util.Printer;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.Window;
-import android.view.WindowInsets;
 import android.view.inputmethod.CompletionInfo;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InlineSuggestion;
@@ -1051,7 +1050,8 @@ public class LatinIME extends InputMethodService implements
             mHandler.cancelUpdateSuggestionStrip();
             setNeutralSuggestionStrip();
             if (hasSuggestionStripView() && currentSettingsValues.mAutoShowToolbar && !tryShowClipboardSuggestion()) {
-                mSuggestionStripView.setToolbarVisibility(true);
+                // a field whose strip the toolbar may not fill (password, number, the Paste chip) does not keep it from the field before
+                if (!mSuggestionStripView.autoShowToolbar()) mSuggestionStripView.setToolbarVisibility(false);
             }
         }
 
@@ -1070,8 +1070,6 @@ public class LatinIME extends InputMethodService implements
     @Override
     public void onWindowShown() {
         super.onWindowShown();
-        requestOwnImeSwitcher();
-        updateSpaceForHiddenBar(); // the window has its insets now; the floating setting may have changed
         if (isInputViewShown()) {
             if (mInputView != null && Settings.getValues().mIsFloatingKeyboard)
                 FloatingKeyboardUtils.setFloating(mInputView);
@@ -1112,25 +1110,6 @@ public class LatinIME extends InputMethodService implements
     }
 
     /**
-     * From Android 16 the system draws an IME switcher button below the keyboard (gesture navigation), which switches to the next input method:
-     * Taen gives the system a single subtype, so a tap there leaves Taen. The keyboard asks the system to leave out its own bar; the system then asks
-     * the keyboard to show a switcher of its own ({@link #onCustomImeSwitcherButtonRequestedVisible}), which is Taen's language key: a tap cycles
-     * Taen's languages, a long press opens the picker ({@link #showInputPickerDialog}).
-     */
-    private void requestOwnImeSwitcher() {
-        if (Build.VERSION.SDK_INT < 36) return;
-        final Window window = getWindow().getWindow();
-        if (window == null) return;
-        if (wantsOwnImeSwitcher()) window.getInsetsController().hide(WindowInsets.Type.captionBar());
-        else window.getInsetsController().show(WindowInsets.Type.captionBar()); // nothing to switch to: the system's bar stays (or comes back)
-    }
-
-    /** Taen replaces the system's bar only when the picker has something to offer: another Taen language or another keyboard. */
-    boolean wantsOwnImeSwitcher() {
-        return ImeSwitcher.INSTANCE.shouldRequest(somethingToSwitchTo());
-    }
-
-    /**
      * Another Taen language or another keyboard is enabled. Taen declares no package queries, so the platform lists only the keyboards visible
      * to it (usually Taen alone); the system knows every enabled keyboard and says whether there is a next one.
      */
@@ -1138,38 +1117,17 @@ public class LatinIME extends InputMethodService implements
         return mRichImm.hasMultipleEnabledIMEsOrSubtypes(true) || ImeCompat.INSTANCE.shouldSwitchToOtherInputMethods(this);
     }
 
+    /**
+     * Android 16 and later: the system draws its keyboard bar under the keys (hide keyboard, switch keyboard), as for the phone's own keyboard, and
+     * Taen leaves it there. Where the system leaves out its bar by itself, it asks the keyboard for a switcher of its own: Taen's language key (a tap
+     * cycles Taen's languages, a long press opens the picker, {@link #showInputPickerDialog}).
+     */
     @Override
     public void onCustomImeSwitcherButtonRequestedVisible(final boolean visible) {
         if (ImeSwitcher.INSTANCE.getRequested() == visible) return;
         ImeSwitcher.INSTANCE.setRequested(visible);
-        updateSpaceForHiddenBar();
         // the language key follows the request (SettingsValues.isLanguageSwitchKeyEnabled); a keyboard that is not shown is built with it later
         if (mInputView != null && isInputViewShown()) mKeyboardSwitcher.reloadMainKeyboard();
-    }
-
-    /**
-     * The space under the keys while the system's bar is left out ({@link ImeSwitcher#spaceBelowKeys}): bottom padding of the view that holds the
-     * keyboard, the emoji and the clipboard views (and is not a key), so the keys keep their size.
-     */
-    private void updateSpaceForHiddenBar() {
-        final View wrapper = mKeyboardSwitcher.getWrapperView();
-        if (wrapper == null) return;
-        readHiddenBarHeight();
-        final int space = ImeSwitcher.INSTANCE.spaceBelowKeys(mSettings.getCurrent().mIsFloatingKeyboard);
-        if (wrapper.getPaddingBottom() != space)
-            wrapper.setPadding(wrapper.getPaddingLeft(), wrapper.getPaddingTop(), wrapper.getPaddingRight(), space);
-    }
-
-    /**
-     * The height of the system's keyboard bar from the keyboard window: its insets (the caption bar of the keyboard window, Android 16) also while
-     * it is hidden. A window that has no insets yet leaves the last height.
-     */
-    private void readHiddenBarHeight() {
-        if (Build.VERSION.SDK_INT < 36) return;
-        final Window window = getWindow().getWindow();
-        final WindowInsets insets = window == null ? null : window.getDecorView().getRootWindowInsets();
-        if (insets == null) return;
-        ImeSwitcher.INSTANCE.setHiddenBarHeight(insets.getInsetsIgnoringVisibility(WindowInsets.Type.captionBar()).bottom);
     }
 
     private void cleanupInternalStateForFinishInput() {
@@ -1668,8 +1626,11 @@ public class LatinIME extends InputMethodService implements
             // avoids showing clipboard suggestion when starting gesture typing
             // should be fine, as there will be another suggestion in a few ms
             // (but not a great style to avoid this visual glitch, maybe revert this commit and replace with sth better)
-            if (suggestedWords.mInputStyle != SuggestedWords.INPUT_STYLE_UPDATE_BATCH)
+            if (suggestedWords.mInputStyle != SuggestedWords.INPUT_STYLE_UPDATE_BATCH) {
                 setNeutralSuggestionStrip();
+                // the lookup found nothing (or the field has no suggestions): the toolbar keys fill the blank strip
+                if (hasSuggestionStripView()) mSuggestionStripView.autoShowToolbar();
+            }
         } else {
             setSuggestedWords(suggestedWords);
         }
@@ -1711,7 +1672,7 @@ public class LatinIME extends InputMethodService implements
     /** Lays the strip's keys out again when the chip appears or goes (only while the strip is on screen). */
     public void refreshPasteChip() {
         if (!hasSuggestionStripView() || !isInputViewShown()) return;
-        mSuggestionStripView.updateFieldKeys();
+        mSuggestionStripView.refreshPasteChip();
     }
 
     /**
@@ -1751,7 +1712,7 @@ public class LatinIME extends InputMethodService implements
             if (mInputLogic.mConnection.hasSelection()
                     || codePointBeforeCursor == Constants.NOT_A_CODE
                     || codePointBeforeCursor == Constants.CODE_ENTER) {
-                mSuggestionStripView.setToolbarVisibility(true);
+                mSuggestionStripView.autoShowToolbar();
             }
         }
     }

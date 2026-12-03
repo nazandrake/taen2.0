@@ -84,6 +84,18 @@ class PrivacyPolicyTest {
         }
     }
 
+    /** the toolbar holds the Clipboard key: no password variation gets it, with the setting on or off; every other field does. */
+    @Test fun noPasswordVariationMayHaveTheToolbarWhateverTheClipboardSetting() {
+        for ((name, type) in passwordTypes) {
+            assertFalse(decide(inputType = type).toolbar, "$name off")
+            assertFalse(decide(inputType = type, secureClipboard = true).toolbar, "$name on")
+        }
+        assertTrue(decide().toolbar, "plain field")
+        assertTrue(decide(secureClipboard = true).toolbar, "plain field, setting on")
+        assertTrue(decide(imeOptions = EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING).toolbar, "no-learning field")
+        assertTrue(decide(force = true).toolbar, "force incognito")
+    }
+
     @Test fun theClipboardSettingDoesNotMakeAPlainFieldDifferent() {
         val plainOff = decide()
         val plainOn = decide(secureClipboard = true)

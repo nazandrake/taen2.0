@@ -46,6 +46,7 @@ import helium314.keyboard.latin.define.DebugFlags
 import helium314.keyboard.latin.settings.DebugSettings
 import helium314.keyboard.latin.settings.Defaults
 import helium314.keyboard.latin.settings.Settings
+import helium314.keyboard.latin.settings.SettingsValues
 import helium314.keyboard.latin.utils.FieldText
 import helium314.keyboard.latin.utils.ToolbarHold
 import helium314.keyboard.latin.utils.ToolbarKey
@@ -146,6 +147,8 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
     private val fieldKeys = ArrayList<View>()
     /** The pinned keys hidden while the field is a password field (see [updateFieldKeys]). */
     private val hiddenByPolicy = ArrayList<View>()
+    /** The always-open toolbar of the "toolbar keys" mode was closed for a password field and is opened again in the next field ([applyToolbarPolicy]). */
+    private var toolbarClosedByPolicy = false
     /** The Paste chip: the first view of the pinned row while [Listener.pasteChipVisible] says so (see [updateFieldKeys]). */
     private var pasteChipView: TextView? = null
     /** The label over a pressed toolbar key (names and long press actions). */
@@ -261,6 +264,31 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
         toolbarExpandKey.scaleX = (if (toolbarVisible) -1f else 1f) * direction
     }
 
+    /**
+     * "Auto show toolbar": the toolbar keys fill the strip while it has nothing else to show, as on the phone's own keyboard. The one place that
+     * decides it: not when the strip shows words or punctuation, a clipboard suggestion, the Paste chip, or the keys of a number field
+     * ([updateFieldKeys]); never in a password field (PrivacyPolicy.Decision.toolbar: the field keeps the strip of 2.0.9). Returns whether the
+     * toolbar is shown. Suggestions take its place again ("Auto hide toolbar").
+     */
+    fun autoShowToolbar(): Boolean {
+        val settings = Settings.getValues()
+        if (!settings.mAutoShowToolbar || !settings.mPrivacy.toolbar) return false
+        if (!suggestedWords.isEmpty || isExternalSuggestionVisible || pasteChipView != null) return false
+        if (FieldText.isNumericField(settings.mInputAttributes.mInputType)) return false
+        setToolbarVisibility(true)
+        return true
+    }
+
+    /**
+     * The Paste chip came or went: the keys are laid out again. The chip shows in place of toolbar keys that fill the strip (as a clipboard
+     * suggestion does, "Auto hide toolbar"); once it is gone they fill the empty strip again ([autoShowToolbar]).
+     */
+    fun refreshPasteChip() {
+        updateFieldKeys()
+        if (pasteChipView == null) autoShowToolbar()
+        else if (Settings.getValues().mAutoHideToolbar) setToolbarVisibility(false)
+    }
+
     fun setSuggestions(suggestions: SuggestedWords, isRtlLanguage: Boolean) {
         clear()
         setRtl(isRtlLanguage)
@@ -360,7 +388,7 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
             val code = getCodeForToolbarKey(ToolbarKey.PASTE)
             if (code != KeyCode.UNSPECIFIED) listener.onCodeInput(code, Constants.SUGGESTION_STRIP_COORDINATE, Constants.SUGGESTION_STRIP_COORDINATE, false)
             listener.onPasteChipUsed()
-            updateFieldKeys()
+            refreshPasteChip()
             return
         }
         val tag = view.tag
@@ -531,10 +559,7 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
         setSuggestions(newSuggestedWords, direction != 1)
         suggestionsStrip.isVisible = true
 
-        // Show the toolbar if no suggestions are left and the "Auto show toolbar" setting is enabled
-        if (this.suggestedWords.isEmpty && Settings.getValues().mAutoShowToolbar) {
-            setToolbarVisibility(true)
-        }
+        autoShowToolbar() // no suggestion left: the toolbar keys take the strip
     }
 
     private fun clear() {
@@ -613,6 +638,7 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
         pasteChipView = null
         updateVoiceKey() // the voice key has its own setting
         val settings = Settings.getValues()
+        applyToolbarPolicy(settings)
         if (!settings.mPrivacy.suggestionStrip) {
             for (i in 0 until pinnedKeys.childCount) {
                 val view = pinnedKeys.getChildAt(i)
@@ -643,6 +669,24 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
             setupKey(button, Settings.getValues().mColors)
             pinnedKeys.addView(button)
             fieldKeys.add(button)
+        }
+    }
+
+    /**
+     * The toolbar and its expand key follow PrivacyPolicy.Decision.toolbar at every field start: in a password field the toolbar is closed (also
+     * one left open by the field before, or the always-open toolbar of the "toolbar keys" mode, which comes back in the next field) and the expand
+     * key (there the incognito sign) opens nothing, so the Clipboard key never reaches the strip of a password field.
+     */
+    private fun applyToolbarPolicy(settings: SettingsValues) {
+        val allowed = settings.mPrivacy.toolbar
+        toolbarExpandKey.setOnClickListener(if (allowed && settings.mToolbarMode == ToolbarMode.EXPANDABLE) this else null)
+        if (!allowed) {
+            if (!toolbarContainer.isVisible) return
+            setToolbarVisibility(false)
+            toolbarClosedByPolicy = settings.mToolbarMode == ToolbarMode.TOOLBAR_KEYS
+        } else if (toolbarClosedByPolicy) {
+            toolbarClosedByPolicy = false
+            setToolbarVisibility(true)
         }
     }
 
@@ -692,7 +736,6 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
             toolbarExpandKey.isVisible = toolbarIsExpandable
         }
 
-        toolbarExpandKey.setOnClickListener(if (!toolbarIsExpandable) null else this)
         pinnedKeys.visibility = suggestionsStrip.visibility
         isExternalSuggestionVisible = false
     }

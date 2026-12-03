@@ -300,7 +300,11 @@ class NumberFieldWiringTest {
      * (quick pin on) pins it as the user's key and never removes the field's key, and the next refresh of the strip still has all three.
      */
     @Test fun aLongPressInTheToolbarDoesNotRemoveTheKeysOfANumberField() = withKeyboard { ime ->
-        ime.prefs().edit().putBoolean(Settings.PREF_QUICK_PIN_TOOLBAR_KEYS, true).commit()
+        ime.prefs().edit().putBoolean(Settings.PREF_QUICK_PIN_TOOLBAR_KEYS, true)
+            // a toolbar set the user stored with the three keys (the default set of 2.0.10 has select all only)
+            .putString(Settings.PREF_TOOLBAR_KEYS, listOf(ToolbarKey.PASTE, ToolbarKey.SELECT_ALL, ToolbarKey.CLEAR_ALL)
+                .joinToString(Constants.Separators.ENTRY) { it.name + Constants.Separators.KV + true }).commit()
+        ime.setInputView(KeyboardSwitcher.getInstance().onCreateInputView(ime, true)) // the strip is built with the stored set
         startField(ime, number)
         assertTrue(Settings.getValues().mQuickPinToolbarKeys, "positive control: quick pin is on")
         val toolbar = strip(ime).findViewById<ViewGroup>(R.id.toolbar)

@@ -1,5 +1,35 @@
 # Changelog
 
+## 2.0.10
+
+- Android 16: no more empty band under the keys. As under the phone's own keyboard, the bar with the buttons that hide and switch the keyboard is
+  under the keys again, and the keyboard reaches as high as that keyboard.
+- When there is nothing to suggest (an empty field, after a space with no next word, a field without suggestions), the strip above the keys shows
+  the buttons you use most: clipboard, emoji, voice typing, undo, select all, one-handed mode and settings. Suggestions take their place as soon as
+  there are any.
+- Android 16: празната ивица под клавишите я няма. Както при клавиатурата на телефона, под клавишите отново е лентата с бутоните за скриване и
+  смяна на клавиатурата, а клавиатурата стига толкова високо, колкото и тя.
+- Когато няма какво да се предложи (празно поле, след интервал без следваща дума, поле без предложения), лентата над клавишите показва най-често
+  използваните бутони: клипборд, емотикони, гласово въвеждане, отмяна, избиране на всичко, режим с една ръка и настройки. Щом се появят
+  предложения, те заемат мястото им.
+
+Details:
+
+- Bottom of the keyboard (Android 16): Taen no longer hides the system's keyboard bar. 2.0.9 hid it whenever there was another language or keyboard
+  to switch to and left its height empty under the keys: on a Pixel 8 Pro display (1008 x 2244 px, measured on an emulator with that display) 225 px
+  were blank between the bottom row and the bottom of the screen. The default height is now 115 % and the space under the keys 150 % (were 110 %
+  and 100 %); on that display, with gesture and with 3-button navigation, the keyboard starts at y 1331 like the phone's own keyboard (2.0.9:
+  1308) and the keys of the bottom row end at y 2050, with the number row at y 2057 (the phone's own keyboard: 2062). With the number row the rows
+  are 134.8 px apart (the phone's own keyboard: 130.9 px on the phone, 132.75 px on the emulator). Android 15 and earlier, landscape and the
+  floating keyboard keep the sizes of 2.0.9; one-handed mode keeps the height of the full keyboard; a height or space that you set yourself stays.
+- The language key works as before: it switches between Taen's languages. The switch button in the system's bar goes to the next keyboard.
+- Strip: "Auto show toolbar" (Settings > Toolbar) is now on by default and shows the toolbar keys whenever the strip has nothing else to show; the
+  default toolbar is the seven keys above (they fit a 360 dp wide phone without scrolling). Incognito and the other keys of the former set can be
+  added again under Settings > Toolbar > Toolbar keys; a set you changed yourself stays. Never in password fields, also when "Clipboard keys in
+  password fields" is on: the toolbar has the Clipboard key, so there it neither opens by itself nor from the expand key (which is only the
+  incognito sign there); a password field keeps the strip of 2.0.9. Number fields keep their paste, select all and clear all keys. The Paste chip
+  shows in place of the toolbar keys.
+
 ## 2.0.9
 
 - Android 16: the keys sit higher, about where the phone's own keyboard has them, because the keyboard now leaves free the room of the system bar
