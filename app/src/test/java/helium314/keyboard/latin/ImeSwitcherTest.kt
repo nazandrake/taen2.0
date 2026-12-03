@@ -16,4 +16,22 @@ class ImeSwitcherTest {
         assertEquals(true, ImeSwitcher.shouldRequest(true))
         assertEquals(false, ImeSwitcher.shouldRequest(false))
     }
+
+    // the space under the keys while the system's bar is left out: the bar's height, nothing while the bar is shown or the keyboard floats, never
+    // negative
+    @Test fun theSpaceUnderTheKeysIsTheBarsHeightOnlyWhileTheBarIsLeftOut() {
+        try {
+            ImeSwitcher.hiddenBarHeight = 108
+            ImeSwitcher.requested = false
+            assertEquals(0, ImeSwitcher.spaceBelowKeys(floating = false), "the system shows its bar")
+            ImeSwitcher.requested = true
+            assertEquals(108, ImeSwitcher.spaceBelowKeys(floating = false))
+            assertEquals(0, ImeSwitcher.spaceBelowKeys(floating = true), "a floating keyboard")
+            ImeSwitcher.hiddenBarHeight = -5
+            assertEquals(0, ImeSwitcher.spaceBelowKeys(floating = false), "a negative inset counts as none")
+        } finally {
+            ImeSwitcher.requested = false
+            ImeSwitcher.hiddenBarHeight = 0
+        }
+    }
 }

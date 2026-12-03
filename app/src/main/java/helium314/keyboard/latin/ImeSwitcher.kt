@@ -12,6 +12,21 @@ object ImeSwitcher {
     @Volatile
     var requested = false
 
+    /**
+     * The height in pixels of the system's keyboard bar (back and switcher; 48 dp on a Pixel) that Taen leaves out while [requested]: the bar's insets
+     * of the keyboard window, read while it is hidden (LatinIME). 0 until the window reports it.
+     */
+    @Volatile
+    var hiddenBarHeight = 0
+
+    /**
+     * The space under the keys while Taen's language key replaces the system's bar: the height of that bar. Without it the keys sat lower than those
+     * of the phone's own keyboard, which keeps its bar (Pixel 8 Pro: the window 85 px lower). Added under the keys (outside the keyboard height), so
+     * the keys keep their size, whatever height and space the user set. None when the system shows its bar (Android 15 and earlier, or nothing to
+     * switch to) or the keyboard floats.
+     */
+    fun spaceBelowKeys(floating: Boolean): Int = if (requested && !floating) hiddenBarHeight.coerceAtLeast(0) else 0
+
     enum class Tap { NEXT_LANGUAGE, NEXT_KEYBOARD, NOTHING }
 
     /** [somethingToSwitchTo]: the picker has more than one entry (another Taen language or another keyboard). */
