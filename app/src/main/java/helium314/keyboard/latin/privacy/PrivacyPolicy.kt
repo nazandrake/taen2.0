@@ -62,6 +62,11 @@ object PrivacyPolicy {
         val toolbarKeyNames: Boolean get() = !locked
         /** The strip shows its keys (the word suggestions of a password field are off anyway). */
         val suggestionStrip: Boolean get() = !passwordField || secureClipboard
+        /**
+         * The toolbar (it holds the Clipboard key, which opens the history) fills the strip by itself or opens from the expand key: never in a password
+         * field, whatever [secureClipboard] says; the strip keeps only the keys named there.
+         */
+        val toolbar: Boolean get() = !passwordField
         /** A copy made in this field is flagged EXTRA_IS_SENSITIVE: the system hides its preview and the keyboard never stores or shows it. */
         val sensitiveCopy: Boolean get() = passwordField
         /** The space bar may select, and the whole field text may be read for several cursors: not in a password or incognito field. */

@@ -21,6 +21,7 @@ import helium314.keyboard.latin.settings.Settings
 import helium314.keyboard.latin.suggestions.SuggestionStripView
 import helium314.keyboard.latin.utils.ToolbarKey
 import helium314.keyboard.latin.utils.ToolbarMode
+import helium314.keyboard.latin.utils.addPinnedKey
 import helium314.keyboard.latin.utils.getEnabledToolbarKeys
 import helium314.keyboard.latin.utils.prefs
 import android.widget.TextView
@@ -186,16 +187,121 @@ class StripToolbarWiringTest {
         assertEquals(false, toolbarShown(ime), "a number password field")
     }
 
-    @Test fun withClipboardKeysInPasswordFieldsThePasswordFieldGetsTheToolbarAndNumberFieldsKeepTheirKeys() = withKeyboard { ime ->
+    private fun expandKey(ime: LatinIME) = strip(ime).findViewById<View>(R.id.suggestions_strip_toolbar_key)
+
+    // the clipboard key of the toolbar must not reach a password field through the setting
+    @Test fun withClipboardKeysInPasswordFieldsThePasswordFieldStillGetsNoToolbar() = withKeyboard { ime ->
         ime.prefs().edit().putBoolean(Settings.PREF_CLIPBOARD_IN_SECURE_FIELDS, true).commit()
         startField(ime, password)
         assertEquals(true, Settings.getValues().mPrivacy.suggestionStrip, "positive control: the setting gives the password field its strip keys")
-        assertEquals(true, toolbarShown(ime), "the strip keys are allowed: the toolbar fills the empty strip")
-        startField(ime, numberPassword)
-        assertEquals(false, toolbarShown(ime), "a number password field shows its paste, select all and clear all keys")
+        assertEquals(false, toolbarShown(ime), "the toolbar (with the clipboard key) does not fill the strip of a password field")
+        expandKey(ime).performClick()
+        assertEquals(false, toolbarShown(ime), "the expand key does not open it either")
     }
 
-    @Test fun aNumberFieldKeepsItsPasteSelectAllAndClearAllKeys() = withKeyboard { ime ->
+    // ---- a password field never gets the toolbar, whatever the clipboard setting says ------------------------------------------
+
+    private val visiblePassword = text or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+    private val webPassword = text or InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD
+    private val passwordFields = listOf("text password" to password, "visible password" to visiblePassword, "web password" to webPassword,
+        "number password" to numberPassword)
+
+    private fun secureClipboard(ime: LatinIME, on: Boolean) = ime.prefs().edit().putBoolean(Settings.PREF_CLIPBOARD_IN_SECURE_FIELDS, on).commit()
+    private fun toolbarMode(ime: LatinIME, mode: ToolbarMode) {
+        ime.prefs().edit().putString(Settings.PREF_TOOLBAR_MODE, mode.name).commit()
+        ime.setInputView(ime.onCreateInputView()) // the strip is built for the mode
+    }
+    /** The pinned keys the strip shows (tags of the visible keys of the pinned row). */
+    private fun visiblePinned(ime: LatinIME) = strip(ime).findViewById<ViewGroup>(R.id.pinned_keys).let { row ->
+        (0 until row.childCount).map { row.getChildAt(it) }.filter { it.visibility == View.VISIBLE }.map { it.tag }
+    }
+
+    @Test fun noPasswordVariationGetsTheToolbarOrAnExpandKeyThatOpensItWhateverTheSetting() = withKeyboard { ime ->
+        for (on in listOf(true, false)) {
+            secureClipboard(ime, on)
+            for ((name, type) in passwordFields) {
+                startField(ime)
+                assertEquals(true, toolbarShown(ime), "positive control before $name (setting $on): a plain field has the toolbar")
+                startField(ime, type)
+                assertEquals(true, Settings.getValues().mPrivacy.passwordField, "$name is a password field")
+                assertEquals(on, Settings.getValues().mPrivacy.suggestionStrip, "$name: the setting decides the strip keys")
+                assertEquals(false, toolbarShown(ime), "$name (setting $on): no toolbar at the field start")
+                ime.setSuggestions(SuggestedWords.getEmptyInstance())
+                assertEquals(false, toolbarShown(ime), "$name (setting $on): no toolbar when the strip stays empty")
+                assertEquals(false, strip(ime).autoShowToolbar(), "$name (setting $on): the strip is asked directly")
+                expandKey(ime).performClick()
+                assertEquals(false, toolbarShown(ime), "$name (setting $on): the expand key opens nothing")
+            }
+        }
+    }
+
+    @Test fun aPasswordFieldKeepsExactlyTheStripOf209() = withKeyboard { ime ->
+        addPinnedKey(ime.prefs(), ToolbarKey.UNDO) // a key the user pinned (the voice key is pinned by default and has its own rule)
+        ime.setInputView(ime.onCreateInputView())
+        startField(ime)
+        assertEquals(listOf(ToolbarKey.VOICE, ToolbarKey.UNDO), visiblePinned(ime), "positive control: the pinned keys of a plain field")
+        secureClipboard(ime, false)
+        startField(ime, password)
+        assertEquals(emptyList(), visiblePinned(ime), "setting off: no key on the strip")
+        secureClipboard(ime, true)
+        startField(ime, password)
+        assertEquals(listOf(ToolbarKey.UNDO), visiblePinned(ime), "setting on: the key the user pinned, as in 2.0.9 (no voice key in a password field)")
+        assertEquals(true, pinnedVisible(ime), "setting on: the pinned row is the strip")
+        startField(ime, numberPassword)
+        val tags = visiblePinned(ime)
+        assertTrue(listOf(ToolbarKey.PASTE, ToolbarKey.SELECT_ALL, ToolbarKey.CLEAR_ALL).all { it in tags }, "number password: paste, select all, clear all: $tags")
+        assertEquals(false, toolbarShown(ime))
+    }
+
+    @Test fun anOpenToolbarDoesNotCarryIntoAPasswordField() = withKeyboard { ime ->
+        ime.prefs().edit().putBoolean(Settings.PREF_AUTO_SHOW_TOOLBAR, false).commit()
+        secureClipboard(ime, true)
+        startField(ime)
+        expandKey(ime).performClick()
+        assertEquals(true, toolbarShown(ime), "positive control: opened with the expand key in a plain field")
+        startField(ime, password)
+        assertEquals(false, toolbarShown(ime), "the toolbar of the field before is closed in a password field")
+        expandKey(ime).performClick()
+        assertEquals(false, toolbarShown(ime), "and the expand key does not open it")
+    }
+
+    @Test fun theExpandKeyAndTheAutoToolbarWorkAgainInAPlainFieldAfterAPasswordField() = withKeyboard { ime ->
+        secureClipboard(ime, true)
+        startField(ime, password)
+        assertEquals(false, toolbarShown(ime), "positive control: the password field")
+        startField(ime)
+        assertEquals(true, toolbarShown(ime), "a plain field: the toolbar is back")
+        expandKey(ime).performClick()
+        assertEquals(false, toolbarShown(ime), "the expand key closes it")
+        expandKey(ime).performClick()
+        assertEquals(true, toolbarShown(ime), "and opens it")
+    }
+
+    @Test fun theExpandKeyStillOpensTheToolbarOfAnEmptyPlainFieldWhenAutoShowIsOff() = withKeyboard { ime ->
+        ime.prefs().edit().putBoolean(Settings.PREF_AUTO_SHOW_TOOLBAR, false).commit()
+        startField(ime)
+        assertEquals(false, toolbarShown(ime), "positive control: auto show off")
+        expandKey(ime).performClick()
+        assertEquals(true, toolbarShown(ime), "the expand key opens it")
+    }
+
+    @Test fun otherToolbarModesInAPasswordField() = withKeyboard { ime ->
+        secureClipboard(ime, true)
+        toolbarMode(ime, ToolbarMode.SUGGESTION_STRIP)
+        startField(ime)
+        assertEquals(false, toolbarShown(ime), "suggestion strip mode, plain field: no toolbar")
+        expandKey(ime).performClick()
+        assertEquals(false, toolbarShown(ime), "suggestion strip mode: the expand key is not offered, it opens nothing")
+        startField(ime, password)
+        assertEquals(false, toolbarShown(ime), "suggestion strip mode, password field: no toolbar")
+        toolbarMode(ime, ToolbarMode.TOOLBAR_KEYS)
+        startField(ime)
+        assertEquals(true, toolbarShown(ime), "toolbar keys mode, plain field: the toolbar is the mode")
+        startField(ime, password)
+        assertEquals(false, toolbarShown(ime), "toolbar keys mode, password field: no toolbar with the Clipboard key")
+    }
+
+    @Test fun aNumberFieldKeepsItsPasteSelectAllAndClearAllKeys()= withKeyboard { ime ->
         startField(ime, number)
         assertEquals(false, toolbarShown(ime))
         assertEquals(true, pinnedVisible(ime), "the field's own keys stay on the strip")

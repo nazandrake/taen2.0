@@ -25,8 +25,10 @@ Details:
 - The language key works as before: it switches between Taen's languages. The switch button in the system's bar goes to the next keyboard.
 - Strip: "Auto show toolbar" (Settings > Toolbar) is now on by default and shows the toolbar keys whenever the strip has nothing else to show; the
   default toolbar is the seven keys above (they fit a 360 dp wide phone without scrolling). Incognito and the other keys of the former set can be
-  added again under Settings > Toolbar > Toolbar keys; a set you changed yourself stays. Not in password fields (unless "Clipboard keys in
-  password fields" is on), and number fields keep their paste, select all and clear all keys. The Paste chip shows in place of the toolbar keys.
+  added again under Settings > Toolbar > Toolbar keys; a set you changed yourself stays. Never in password fields, also when "Clipboard keys in
+  password fields" is on: the toolbar has the Clipboard key, so there it neither opens by itself nor from the expand key (which is only the
+  incognito sign there); a password field keeps the strip of 2.0.9. Number fields keep their paste, select all and clear all keys. The Paste chip
+  shows in place of the toolbar keys.
 
 ## 2.0.9
 

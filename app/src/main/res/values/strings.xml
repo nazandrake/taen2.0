@@ -382,7 +382,7 @@
     <string name="clear_personal_done">Personal dictionary cleared</string>
     <string name="clear_personal_failed">The personal dictionary could not be cleared. Try again when the phone is unlocked.</string>
     <string name="clipboard_in_secure_fields_title">Clipboard keys in password fields</string>
-    <string name="clipboard_in_secure_fields_summary">Show the paste, select all and clear all keys and your pinned keys also in password and number password fields, so you can paste and copy there. A copy made in a password field is marked sensitive: Android hides its preview, and Taen never stores, suggests or logs it. Off by default.</string>
+    <string name="clipboard_in_secure_fields_summary">Show the paste, select all and clear all keys and your pinned keys also in password and number password fields, so you can paste and copy there. The toolbar and its expand key stay unavailable in password fields. A copy made in a password field is marked sensitive: Android hides its preview, and Taen never stores, suggests or logs it. Off by default.</string>
     <string name="secure_keyboard_window_title">Hide the keyboard from screenshots and screen recording</string>
     <string name="secure_keyboard_window_summary">While the keyboard is open, Android refuses screenshots and records the screen black. The keyboard window covers the whole screen, so the app behind it is blanked too. Turn this off to take screenshots while typing.</string>
     <string name="a11y_warning_title">Warn about accessibility services</string>
@@ -1140,7 +1140,7 @@ New dictionary:
     <!-- Title of the setting for showing the toolbar automatically -->
     <string name="auto_show_toolbar">Auto show toolbar</string>
     <!-- Description of the setting for showing the toolbar automatically -->
-    <string name="auto_show_toolbar_summary">Show the toolbar keys while the strip has no suggestions to show</string>
+    <string name="auto_show_toolbar_summary">Show the toolbar keys while the strip has no suggestions to show. Never in password fields</string>
     <!-- Title of the setting for hiding the toolbar automatically -->
     <string name="auto_hide_toolbar">Auto hide toolbar</string>
     <!-- Description of the setting for hiding the toolbar automatically -->

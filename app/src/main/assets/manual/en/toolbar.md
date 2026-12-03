@@ -51,7 +51,7 @@ While you press a toolbar key or a pinned key, a small label above it shows its 
 ## Behavior
 
 ### {#auto_show_toolbar}
-Shows the toolbar keys in the strip while it has nothing else to show: when you start typing in a field, when text is selected, and when there are no suggestions (for example after a space with no next word, or in a field without suggestions). Suggestions take their place as soon as there are any. Not in password fields, unless Clipboard keys in password fields is on, and not in number fields, which have their own keys. Shown only in the expandable mode. Default: on.
+Shows the toolbar keys in the strip while it has nothing else to show: when you start typing in a field, when text is selected, and when there are no suggestions (for example after a space with no next word, or in a field without suggestions). Suggestions take their place as soon as there are any. Never in password fields, not even when Clipboard keys in password fields is on (the toolbar has the Clipboard key; there the expand key opens nothing), and not in number fields, which have their own keys. Shown only in the expandable mode. Default: on.
 
 ### {#auto_hide_toolbar}
 Closes the toolbar when suggestions become available, so that the strip comes back while you type. Shown only in the expandable mode. Default: on. Turn it off if you want the toolbar to stay open until you close it.

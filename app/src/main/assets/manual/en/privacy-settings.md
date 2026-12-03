@@ -38,7 +38,7 @@ What to do when another app's window covers the keyboard, so that your taps coul
 ## Clipboard
 
 ### {#clipboard_in_secure_fields}
-Shows the paste, select all and clear all keys and your pinned keys also in password fields and number password fields, so that you can paste and copy there. A copy made in a password field is marked sensitive: Android hides its preview, and Taen never stores, suggests or logs it. Default: off.
+Shows the paste, select all and clear all keys and your pinned keys also in password fields and number password fields, so that you can paste and copy there. The toolbar and its expand key stay unavailable in password fields. A copy made in a password field is marked sensitive: Android hides its preview, and Taen never stores, suggests or logs it. Default: off.
 
 ## App lock
 
