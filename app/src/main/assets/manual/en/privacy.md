@@ -28,6 +28,8 @@ Nothing is learned, no clipboard entry and no recent emoji is kept, and no learn
 
 Password fields also get no suggestion strip, no key previews and no clipboard suggestion.
 
+A field where an app asks for no suggestions is not on this list: with **Always show suggestions** on (the default) it shows suggestions and learns like any other field, as the usual phone keyboard does.
+
 ## The locks
 
 - **Screen lock**: when the screen turns off, the encrypted data (clipboard history, learned words, personal dictionary, protected settings) is removed from memory and its key is forgotten, until you unlock the phone. While locked nothing is stored, learned or shown. Learned words are saved just before the lock.

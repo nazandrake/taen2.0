@@ -203,10 +203,13 @@ A change to a rule, or to the check that guards it, follows `CONTRIBUTING.md`: p
   The browser downloads; `DownloadAccess` is the only intent; `PinnedInstaller` is the only writer (hash while copying, size cap,
   rename after the hash matches). Tests: `DownloadCatalogTest`, `PinnedInstallerTest`.
 - **P23 Next-word model.** `NextWordGate` decides where a model runs (switch, strip, `PrivacyPolicy` personalized, speed and memory
-  gates). The nextword package has no file, log, console output, preference or learning class; only dictionary words are shown; late results are
-  dropped. The free memory is checked before every load; a load writes a marker that the next process reads as a crash if the
+  gates). The nextword package has no file, log, console output, preference or learning class. It shows dictionary words and, in fields where
+  learning is allowed, the user's learned words (`NextWordLearned`, outside the package: the learned continuations come first where
+  `DictionaryFacilitator.allowsUserWords` holds, never while locked); the model itself is never trained. Late results are dropped. The free
+  memory is checked before every load; a load writes a marker that the next process reads as a crash if the
   load never returned, and holds the per-model lock of `ModelFiles` from the marker to the end of the load, so loads of one model (speed
-  test and keyboard) never overlap. Tests: `:nextword-engine:test`, `NextWord*Test`, `ModelFilesTest`.
+  test and keyboard) never overlap. Tests: `:nextword-engine:test`, `NextWord*Test` (`NextWordLearnedTest`: every kind of field and the lock),
+  `ModelFilesTest`.
 - **P24 Pictures.** GIF, PNG, JPEG and WebP from the picker, metadata stripped without re-encoding, stored in AES-GCM stores
   (`MediaVault`, CE tier). Sent only by `MediaInserter` through `MediaShareProvider` (not exported, per-grant tokens in memory, 10
   minutes, revoked at lock, wipe and field change). Guards: SourceRules, leak audit S2.
