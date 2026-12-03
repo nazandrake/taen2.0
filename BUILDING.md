@@ -267,6 +267,13 @@ removes every platform log call through `app/proguard-release.pro`) and `privacy
 serialization and word-walk tests (`app/src/main/jni/host_test`); `make native-test-tsan` and `make native-test-asan` build it with ThreadSanitizer or AddressSanitizer. `tools/device-scan.py` scans the data directories of a debuggable build
 on a phone for plaintext canaries (`--selftest` checks the scanner without a phone).
 
+`make typing-test` (`tools/typing-test.sh`) builds the same native sources as a library for the host JVM (g++) and runs the Robolectric
+tests that load it instead of Robolectric's stubs (`HostEngineTestRunner`): taps on the real keyboard of a 1080x1920 phone go through
+LatinIME, InputLogic, Suggest and the bundled dictionaries, and the test checks what the field holds after the space. It must print
+`TYPING TEST PASS`; the ordinary unit test run skips these tests. `tools/typing-test.sh --eval <file>` also runs the typing evaluation
+(`TypingEvalTest`: the everyday words of `app/src/test/resources/typing` typed right, with и and й swapped, with one key next to the
+right one and with a left-out space, on Bulgarian phonetic and BDS and English QWERTY, at the key centres and with tap noise).
+
 ### Leak audit
 
 ```
@@ -358,6 +365,10 @@ tools/build-dicts.sh              # about 1.7 GB of downloads and 30 minutes; pr
 tools/gen-glide-fixtures.sh       # the glide gate's word lists follow the dictionaries (app/src/test/resources/glide)
 tools/dict-eval.sh <text> <qwerty|bg> <file.dict>   # words, pairs, one-key typos fixed, next word in the first three
 ```
+
+The "one-key typos fixed" of `tools/dict-eval.sh` is a measure of the word list only (the most probable word one key away, with diagonal
+keys counted as neighbours); it does not run the keyboard. What the keyboard commits after the space is measured by
+`tools/typing-test.sh --eval` (section 9).
 
 The corpora, the counts and dicttool are kept in a temporary folder under `~/.cache` and deleted at the end: no text reaches the repository or the
 APK. Attribution: NOTICE.
