@@ -11,9 +11,9 @@ import helium314.keyboard.latin.downloads.ModelFiles
 import helium314.keyboard.latin.nextword.NextWordAssist
 import helium314.keyboard.latin.nextword.NextWordEngineHolder
 import helium314.keyboard.latin.nextword.NextWordGate
-import helium314.keyboard.latin.nextword.NextWordMerge
 import helium314.keyboard.latin.nextword.NextWordModel
 import helium314.keyboard.latin.nextword.NextWordModels
+import helium314.keyboard.latin.nextword.engine.NextWordRanker
 import helium314.keyboard.latin.privacy.Privacy
 import helium314.keyboard.latin.settings.Defaults
 import helium314.keyboard.latin.settings.Settings
@@ -100,10 +100,18 @@ class NextWordTyping(private val ime: LatinIME) {
         val block = settings.mSettingsValuesForSuggestion.mBlockPotentiallyOffensive
         handler.removeCallbacks(unloadAll)
         handler.postDelayed(unloadAll, IDLE_MILLIS) // two minutes after the last request
-        assist.request(context, dictionary, { facilitator.isValidPredictionWord(it, block) }, holder(model)) { ranked ->
-            if (logic.mSuggestedWords !== words) return@request // the strip changed meanwhile: the answer is for an old state
-            ime.setSuggestions(NextWordMerge.reorder(words, ranked))
-        }
+        assist.request(context, dictionary, { facilitator.isValidPredictionWord(it, block) }, holder(model)) { ranked -> onRanked(words, ranked, settings) }
+    }
+
+    /**
+     * The model's order for [words] goes onto the strip, the user's learned continuations first where the field allows learned words now
+     * (NextWordLearned; asked here, when the answer arrives, so a lock in between counts). Called on the main thread.
+     */
+    internal fun onRanked(words: SuggestedWords, ranked: List<NextWordRanker.Candidate>, settings: SettingsValues) {
+        val logic = ime.mInputLogic
+        if (logic.mSuggestedWords !== words) return // the strip changed meanwhile: the answer is for an old state
+        val userWords = logic.mDictionaryFacilitator.allowsUserWords(settings.mSettingsValuesForSuggestion)
+        ime.setSuggestions(NextWordLearned.strip(words, ranked, userWords))
     }
 
     private fun modelFor(settings: SettingsValues, locale: Locale): NextWordModel? {

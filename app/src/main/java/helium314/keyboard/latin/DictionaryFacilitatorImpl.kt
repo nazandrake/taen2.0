@@ -587,6 +587,8 @@ class DictionaryFacilitatorImpl @JvmOverloads constructor(
     private fun userWordsAllowed(settingsValuesForSuggestion: SettingsValuesForSuggestion) =
         settingsValuesForSuggestion.mPersonalized && !forSpellChecking && !Privacy.isLocked
 
+    override fun allowsUserWords(settingsValuesForSuggestion: SettingsValuesForSuggestion) = userWordsAllowed(settingsValuesForSuggestion)
+
     /**
      * The validity checks (spell checker, is-this-word-known) have no field: the learned words and the personal dictionary count
      * only for the keyboard's own facilitator and only while the tier is open (the native dictionaries keep their words after a
