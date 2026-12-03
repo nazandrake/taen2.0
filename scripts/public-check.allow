@@ -9,6 +9,13 @@ allow	ai-tool	app/src/main/assets/emoji_search/*	^gem[i]ni$	the zodiac sign emoj
 allow	ai-tool	app/src/main/res/values*/strings-emoji-descriptions.xml	^gem[i]ni$	the zodiac sign emoji description in the translated emoji descriptions
 allow	ai-tool	tools/make-emoji-keys/src/main/resources/emoji/*	^gem[i]ni$	the zodiac sign emoji name in the Unicode emoji data files
 allow	ai-tool	tools/leak_audit/device_voice.py	^op[u]s$	an audio codec file extension in the list of audio file names
+allow	ai-tool	NOTICE	^op[u]s$	the name of the open parallel corpus collection of the University of Helsinki, whose OpenSubtitles word counts build the bundled dictionaries; named in the attribution and the download address
+allow	ai-tool	README.md	^op[u]s$	the name of the open parallel corpus collection of the University of Helsinki, whose OpenSubtitles word counts build the bundled dictionaries; named in the attribution and the download address
+allow	ai-tool	BUILDING.md	^op[u]s$	the name of the open parallel corpus collection of the University of Helsinki, whose OpenSubtitles word counts build the bundled dictionaries; named in the attribution and the download address
+allow	ai-tool	CHANGELOG.md	^op[u]s$	the name of the open parallel corpus collection of the University of Helsinki, whose OpenSubtitles word counts build the bundled dictionaries; named in the attribution and the download address
+allow	ai-tool	app/src/main/assets/manual/*/dictionaries.md	^op[u]s$	the name of the open parallel corpus collection of the University of Helsinki, whose OpenSubtitles word counts build the bundled dictionaries; named in the attribution and the download address
+allow	ai-tool	tools/build-dicts.sh	^op[u]s$	the name of the open parallel corpus collection of the University of Helsinki, whose OpenSubtitles word counts build the bundled dictionaries; named in the attribution and the download address
+allow	ai-tool	tools/dictionaries/*	^op[u]s$	the name of the open parallel corpus collection of the University of Helsinki, whose OpenSubtitles word counts build the bundled dictionaries; named in the attribution and the download address
 allow	*	app/src/main/assets/nextword/*/vocab.json	.	unchanged tokenizer vocabulary of a third-party language model: every word piece of the language
 allow	*	app/src/main/assets/nextword/*/merges.txt	.	unchanged tokenizer merge list of a third-party language model: every word piece of the language
 licence-waive	^(?:After the gesture data gathering phase|As a reminder, this data is going to be publicly shared|By gathering and submitting gesture typing data|string name="gesture_data_)	upstream user-interface text of the gesture data collection screen, removed together with that feature (NOTICE, "Not included")

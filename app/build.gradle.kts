@@ -22,8 +22,8 @@ android {
         applicationId = "io.github.nazandrake.taen"
         minSdk = 30
         targetSdk = 37
-        versionCode = 17
-        versionName = "2.0.8"
+        versionCode = 18
+        versionName = "2.0.9"
         ndk {
             abiFilters.clear()
             // only 64-bit ARM (the Pixel 8 Pro and the reference test phone). ONNX Runtime adds 24 to 41 MB per ABI; a 32-bit or x86 build

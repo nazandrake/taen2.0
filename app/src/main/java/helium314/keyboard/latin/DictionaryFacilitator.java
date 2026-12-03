@@ -144,6 +144,15 @@ public interface DictionaryFacilitator {
     }
 
     /**
+     * The learned words and the personal dictionary may be a source of suggestions now in the field of [settingsValuesForSuggestion]
+     * (PrivacyPolicy's personalized suggestions, never while locked): the one rule of the suggestions, asked by the next-word strip
+     * (NextWordLearned). False where it cannot be told.
+     */
+    default boolean allowsUserWords(final SettingsValuesForSuggestion settingsValuesForSuggestion) {
+        return false;
+    }
+
+    /**
      * Voice text (VoiceWords): the word is in a main dictionary of the active languages. Also true when that cannot be told now (a main
      * dictionary is missing or not loaded), so that nothing is changed then.
      */

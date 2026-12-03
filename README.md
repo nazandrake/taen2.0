@@ -90,7 +90,7 @@ described in `SECURITY.md`; other contributions are covered in `CONTRIBUTING.md`
 - AOSP keyboard (Apache-2.0), see `LICENSE-Apache-2.0`.
 - The glide engine is a rewrite of FlorisBoard v0.4.0 code (Apache-2.0).
 - The bundled dictionaries are made from Leipzig Corpora Collection word lists (CC BY 4.0) through HeliBoard's
-  [dictionaries repository](https://codeberg.org/Helium314/aosp-dictionaries).
+  [dictionaries repository](https://codeberg.org/Helium314/aosp-dictionaries) and OPUS OpenSubtitles word counts; see NOTICE.
 - Voice typing uses ONNX Runtime (MIT) and the NVIDIA Parakeet model (CC BY 4.0). The next-word models are SmolLM2 and Qwen3
   (Apache-2.0). None of the models are in the APK.
 - The starter stickers are Microsoft Fluent Emoji (MIT); the starter GIFs are Noto Animated Emoji by Google (CC BY 4.0, resized).

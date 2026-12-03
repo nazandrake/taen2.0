@@ -78,7 +78,10 @@ class ToolbarGivesWayToSuggestionsTest {
         ctx.prefs().edit().clear().commit()
         load(ime)
         assertTrue(Settings.getValues().mAutoHideToolbar) // control: a plain text field
-        load(ime, text or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS) // no suggestions are shown, so the toolbar has nothing to give way to
+        // a field that asks for no suggestions, with "Always show suggestions" off (on by default since 2.0.9): no suggestions are shown, so the
+        // toolbar has nothing to give way to
+        ctx.prefs().edit().putBoolean(Settings.PREF_ALWAYS_SHOW_SUGGESTIONS, false).commit()
+        load(ime, text or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS)
         assertFalse(Settings.getValues().mSuggestionsEnabled)
         assertFalse(Settings.getValues().mAutoHideToolbar)
         load(ime, text or InputType.TYPE_TEXT_VARIATION_PASSWORD)

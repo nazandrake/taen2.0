@@ -1071,6 +1071,7 @@ public class LatinIME extends InputMethodService implements
     public void onWindowShown() {
         super.onWindowShown();
         requestOwnImeSwitcher();
+        updateSpaceForHiddenBar(); // the window has its insets now; the floating setting may have changed
         if (isInputViewShown()) {
             if (mInputView != null && Settings.getValues().mIsFloatingKeyboard)
                 FloatingKeyboardUtils.setFloating(mInputView);
@@ -1141,8 +1142,34 @@ public class LatinIME extends InputMethodService implements
     public void onCustomImeSwitcherButtonRequestedVisible(final boolean visible) {
         if (ImeSwitcher.INSTANCE.getRequested() == visible) return;
         ImeSwitcher.INSTANCE.setRequested(visible);
+        updateSpaceForHiddenBar();
         // the language key follows the request (SettingsValues.isLanguageSwitchKeyEnabled); a keyboard that is not shown is built with it later
         if (mInputView != null && isInputViewShown()) mKeyboardSwitcher.reloadMainKeyboard();
+    }
+
+    /**
+     * The space under the keys while the system's bar is left out ({@link ImeSwitcher#spaceBelowKeys}): bottom padding of the view that holds the
+     * keyboard, the emoji and the clipboard views (and is not a key), so the keys keep their size.
+     */
+    private void updateSpaceForHiddenBar() {
+        final View wrapper = mKeyboardSwitcher.getWrapperView();
+        if (wrapper == null) return;
+        readHiddenBarHeight();
+        final int space = ImeSwitcher.INSTANCE.spaceBelowKeys(mSettings.getCurrent().mIsFloatingKeyboard);
+        if (wrapper.getPaddingBottom() != space)
+            wrapper.setPadding(wrapper.getPaddingLeft(), wrapper.getPaddingTop(), wrapper.getPaddingRight(), space);
+    }
+
+    /**
+     * The height of the system's keyboard bar from the keyboard window: its insets (the caption bar of the keyboard window, Android 16) also while
+     * it is hidden. A window that has no insets yet leaves the last height.
+     */
+    private void readHiddenBarHeight() {
+        if (Build.VERSION.SDK_INT < 36) return;
+        final Window window = getWindow().getWindow();
+        final WindowInsets insets = window == null ? null : window.getDecorView().getRootWindowInsets();
+        if (insets == null) return;
+        ImeSwitcher.INSTANCE.setHiddenBarHeight(insets.getInsetsIgnoringVisibility(WindowInsets.Type.captionBar()).bottom);
     }
 
     private void cleanupInternalStateForFinishInput() {

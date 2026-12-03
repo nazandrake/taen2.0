@@ -74,7 +74,9 @@ object Defaults {
     const val PREF_AUTOCORRECT_CAPITALIZED_SUGGESTION = true
     const val PREF_CENTER_SUGGESTION_TEXT_TO_ENTER = false
     const val PREF_SHOW_SUGGESTIONS = true
-    const val PREF_ALWAYS_SHOW_SUGGESTIONS = false
+    // 2.0.9: on. Apps mark many text fields "no suggestions", the system keyboard of Android phones shows them there anyway, Taen's strip stayed empty.
+    // Not in password fields or in fields of other classes (InputAttributes.mMayOverrideShowingSuggestions), not in web text fields (the next default)
+    const val PREF_ALWAYS_SHOW_SUGGESTIONS = true
     const val PREF_ALWAYS_SHOW_SUGGESTIONS_EXCEPT_WEB_TEXT = true
     const val PREF_KEY_USE_PERSONALIZED_DICTS = true
     const val PREF_KEY_USE_DOUBLE_SPACE_PERIOD = true

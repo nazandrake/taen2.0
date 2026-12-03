@@ -1,5 +1,37 @@
 # Changelog
 
+## 2.0.9
+
+- Android 16: the keys sit higher, about where the phone's own keyboard has them, because the keyboard now leaves free the room of the system bar
+  it replaces. The keys keep their size.
+- Better suggestions for messages: Bulgarian knows everyday words ("здравеи" becomes "здравей"), and both languages suggest the next word far more
+  often. A next-word model puts the words you often type first.
+- Suggestions also show where an app asks for none (never in password fields); such fields learn like any other.
+- Android 16: клавишите са по-високо, горе-долу където са на клавиатурата на телефона, защото клавиатурата оставя свободно мястото на системната
+  лента, която заменя. Клавишите са със същия размер.
+- По-добри предложения за съобщения: българският речник знае всекидневните думи ("здравеи" става "здравей"), а двата езика много по-често предлагат
+  следващата дума. Моделът за следваща дума слага първи думите, които често пишете.
+- Предложения има и там, където приложението иска да няма (никога в полета за парола); такива полета учат като всички други.
+
+Details:
+
+- Size: the space under the keys is the height of the system's bar that Taen leaves out (48 dp, 108 px on a Pixel 8 Pro), read from the keyboard
+  window; nothing is added where Taen does not replace the bar (Android 15 and earlier, or nothing to switch to) or the keyboard floats. Pixel 8 Pro
+  (1008 x 2244 px, measured on an emulator with that display): the keyboard window is 936 px tall (2.0.8: 828 px, the phone's own keyboard: 913 px),
+  the rows 132 px apart with the number row (the phone's own keyboard: 131 px). The default height (110 %) and space under the keys (100 %) are
+  unchanged.
+- Dictionaries: rebuilt by tools/build-dicts.sh from the same Leipzig word lists plus word and word-pair counts of film and series subtitles (OPUS
+  OpenSubtitles2018); only words and pairs seen at least five times, no new words, vulgar words and slurs left out; no text is in the app. The
+  about 270 most frequent everyday Bulgarian words get their conversational frequency (raising more of them made glide typing pick the wrong word
+  more often). On message sentences (80 per language, and 40 more written before the build, in brackets) the next word is among the first three
+  after a space: Bulgarian 8.5 -> 30.6 % (5.7 -> 29.7 %), English 8.5 -> 28.3 % (8.5 -> 26.9 %). A one-key typo is fixed: Bulgarian 83.9 -> 85.1 %
+  (87.5 -> 89.8 %), English unchanged (93.5 %, 92.4 %). The Bulgarian strip after a space is no longer empty for lack of a word pair (was 6.2 %,
+  7.4 %). The APK is about 2.3 MB larger (29.0 -> 31.4 MB). Licences and attribution: NOTICE.
+- Suggestions: "Always show suggestions" (Settings > Text correction) is now on by default. Web text fields still follow the app's request unless you also
+  turn off "Don’t always show suggestions for web edit fields". What may be learned in a field is decided as before: nothing in password, no-learning or incognito fields.
+- Next-word model: nothing new is stored and no typing sample is kept; the learned words are the ones the keyboard already keeps (Settings > Privacy >
+  Learning).
+
 ## 2.0.8
 
 - Glide typing finds the word you meant more often: the first and the last point of a swipe now count for more, because the finger lands on the first

@@ -335,7 +335,34 @@ It prints the top-3 hits, the step times (p50, p95) and the resident memory befo
 more top-3 hits than the dictionary alone, p95 at most 150 ms and at most 300 MB added on the reference phone; a model checked on each phone (Bulgarian) needs the
 accuracy part here and passes the same speed limits in the app's own speed test on the user's phone (Settings > Downloads > Run speed test).
 
-## 11. Troubleshooting
+## 11. Dictionaries
+
+The two bundled main dictionaries (`app/src/main/assets/dicts/main_bg.dict`, `main_en-GB.dict`) are committed files. `tools/build-dicts.sh` rebuilds
+them from the inputs pinned in `tools/dictionaries/sources.lock` (URL, byte range, size, SHA-256; it stops when one differs):
+
+- the Leipzig word lists of aosp-dictionaries that the 2.0.8 files were compiled from, and that repository's dicttool (AOSP, Apache-2.0): compiled
+  unchanged they give the 2.0.8 files byte for byte;
+- word and word-pair counts of film and series subtitles (OPUS OpenSubtitles2018; Bulgarian: the whole file, English: its first 40 million lines),
+  computed by `tools/dictionaries/count_corpus.py`. A pair is two words with only spaces between them, the case in which the keyboard predicts.
+  Pair counts are approximate, because exact counting of all distinct pairs does not fit in memory: within each block of 2,000,000 lines a pair seen
+  only once is dropped unless it is already kept, so a pair is undercounted when its occurrences are spread one per block. Counts are never raised,
+  so every shipped pair still has at least 5 counted occurrences;
+- `tools/dictionaries/merge.py`: words and pairs seen at least five times, words of the Leipzig list only (none is added). The most frequent
+  everyday Bulgarian words (about 270: a subtitle frequency of at least 160 of 255) get that frequency when it is higher than before; a wider raise
+  lowered the glide gate (`GlideQualityGateTest`, see the script). Both languages get each word's five most frequent next words first, the old
+  pairs after them. Words flagged possibly offensive and those in `tools/dictionaries/exclude-<lang>.txt` (vulgar words and slurs, reviewed) are never
+  raised and never become a predicted next word.
+
+```
+tools/build-dicts.sh              # about 1.7 GB of downloads and 30 minutes; prints the size and SHA-256 of both files
+tools/gen-glide-fixtures.sh       # the glide gate's word lists follow the dictionaries (app/src/test/resources/glide)
+tools/dict-eval.sh <text> <qwerty|bg> <file.dict>   # words, pairs, one-key typos fixed, next word in the first three
+```
+
+The corpora, the counts and dicttool are kept in a temporary folder under `~/.cache` and deleted at the end: no text reaches the repository or the
+APK. Attribution: NOTICE.
+
+## 12. Troubleshooting
 
 - `SDK location not found`: set `sdk.dir` in `local.properties` or `ANDROID_HOME`.
 - `Failed to install the following Android SDK packages as some licences have not been accepted`: run `sdkmanager --licenses`.

@@ -40,6 +40,7 @@ class ImeSwitcherWiringTest {
         }
         service = null
         ImeSwitcher.requested = false
+        ImeSwitcher.hiddenBarHeight = 0
         Privacy.forgetCachedState()
         ClipboardDao.forgetInstance()
         ShadowInputMethodService.reset()
@@ -142,6 +143,18 @@ class ImeSwitcherWiringTest {
         ShadowInputMethodService.offersNextKeyboard = false
         assertFalse(ime.showInputPickerDialog(), "nothing to pick from: the long press is not handled")
         assertEquals(1, ShadowInputMethodManager2.pickersShown, "and no picker opens (the count above is the control)")
+    }
+
+    // the keyboard window of a Pixel 8 Pro reports a system bar of 48 dp = 108 px (2.25 px per dp)
+    @Test fun whileTheSystemBarIsLeftOutItsHeightIsLeftFreeUnderTheKeys() {
+        val ime = service()
+        ImeSwitcher.hiddenBarHeight = 108
+        val wrapper = KeyboardSwitcher.getInstance().wrapperView
+        assertEquals(0, wrapper.paddingBottom, "positive control: the system shows its bar, nothing is added")
+        ime.onCustomImeSwitcherButtonRequestedVisible(true)
+        assertEquals(108, wrapper.paddingBottom, "the system's bar is replaced by the language key: its height stays free under the keys")
+        ime.onCustomImeSwitcherButtonRequestedVisible(false)
+        assertEquals(0, wrapper.paddingBottom, "the bar is back: the space goes again")
     }
 
     @Test fun theSystemBarIsReplacedOnlyWhenThereIsSomethingToSwitchTo() {
