@@ -714,6 +714,59 @@ static void testPointersThatShareArraysEndTheWalkInsteadOfExploding() {
 }
 
 // TAEN_NATIVE_SKIP=concurrent,damaged,shared leaves those tests out (to see the others when one of them crashes, a red run)
+// ---- Bulgarian typing: й is a base character of и, Bulgarian dictionaries demote multi-word suggestions ------------------------
+
+#include "dictionary/header/header_policy.h"
+#include "utils/char_utils.h"
+
+static void testShortIFoldsToIAsAnAccent() {
+    CHECK_EQ(CharUtils::toBaseCodePoint(0x0439), 0x0438); // й -> и, like é -> e
+    CHECK_EQ(CharUtils::toBaseCodePoint(0x0419), 0x0418); // Й -> И
+    CHECK_EQ(CharUtils::toBaseLowerCase(0x0419), 0x0438);
+    CHECK_EQ(CharUtils::toBaseLowerCase(0x0439), 0x0438);
+    CHECK_EQ(CharUtils::toBaseCodePoint(0x0438), 0x0438); // и and its neighbours in the table stay themselves
+    CHECK_EQ(CharUtils::toBaseCodePoint(0x043A), 0x043A); // к
+    CHECK_EQ(CharUtils::toBaseCodePoint(0x0418), 0x0418); // И
+    CHECK_EQ(CharUtils::toBaseCodePoint(0x045D), 0x0438); // ѝ -> и, as upstream had it already
+}
+
+static float multiWordCostMultiplierOf(const char *locale, const char *rate) {
+    DictionaryHeaderStructurePolicy::AttributeMap attrs;
+    if (rate) {
+        std::vector<int> key, value;
+        HeaderReadWriteUtils::insertCharactersIntoVector("MULTIPLE_WORDS_DEMOTION_RATE", &key);
+        HeaderReadWriteUtils::insertCharactersIntoVector(rate, &value);
+        attrs[key] = value;
+    }
+    PolicyPtr dict = DictionaryStructureWithBufferPolicyFactory::newPolicyForOnMemoryDict(403, cps(locale), &attrs);
+    CHECK(dict != nullptr);
+    return dict ? dict->getHeaderStructurePolicy()->getMultiWordCostMultiplier() : -1.0f;
+}
+
+static void testBulgarianDictionariesDemoteMultiWordSuggestions() {
+    CHECK(multiWordCostMultiplierOf("bg", nullptr) == 4.0f); // rate 25 when the dictionary sets none
+    CHECK(multiWordCostMultiplierOf("bg_BG", nullptr) == 4.0f);
+    CHECK(multiWordCostMultiplierOf("bg-BG", nullptr) == 4.0f);
+    CHECK(multiWordCostMultiplierOf("en_US", nullptr) == 1.0f); // other languages: upstream's rate 100
+    CHECK(multiWordCostMultiplierOf("be", nullptr) == 1.0f);
+    CHECK(multiWordCostMultiplierOf("bgx", nullptr) == 1.0f);
+    CHECK(multiWordCostMultiplierOf("bg", "100") == 1.0f); // a rate in the dictionary's header wins
+    CHECK(multiWordCostMultiplierOf("bg", "50") == 2.0f);
+    CHECK(multiWordCostMultiplierOf("en_US", "50") == 2.0f);
+}
+
+// the bundled main dictionaries: Bulgarian 4 (no rate in its header), English 1
+static void testMultiWordCostOfARealMainDictionary(const char *file, int size) {
+    DictionaryStructureWithBufferPolicy::StructurePolicyPtr policy =
+            DictionaryStructureWithBufferPolicyFactory::newPolicyForExistingDictFile(file, 0, size, false /* isUpdatable */);
+    CHECK(policy != nullptr);
+    if (!policy) return;
+    const std::vector<int> *locale = policy->getHeaderStructurePolicy()->getLocale();
+    const bool bulgarian = locale->size() >= 2 && (*locale)[0] == 'b' && (*locale)[1] == 'g';
+    CHECK_EQ(locale->size(), bulgarian ? 2 : 5); // "bg" and "en_GB": the two bundled files
+    CHECK(policy->getHeaderStructurePolicy()->getMultiWordCostMultiplier() == (bulgarian ? 4.0f : 1.0f));
+}
+
 static bool enabled(const char *name) {
     const char *skip = getenv("TAEN_NATIVE_SKIP");
     return !skip || !strstr(skip, name);
@@ -723,6 +776,7 @@ int main(int argc, char **argv) {
     // optional: <dict file> <size> <words> triples of real main dictionaries (tools/native-test.sh passes the bundled ones)
     for (int i = 1; i + 2 < argc; i += 3) {
         testBulkReadOfARealMainDictionary(argv[i], atoi(argv[i + 1]), atoi(argv[i + 2]));
+        testMultiWordCostOfARealMainDictionary(argv[i], atoi(argv[i + 1]));
         if (i == 1) { // one real dictionary is enough for these (the sanitizer builds are slow)
             if (enabled("concurrent")) testConcurrentWalksGiveTheCompleteListOrAnError(argv[i], atoi(argv[i + 1]));
             if (enabled("damaged")) testDamagedMainDictionaryIsAnErrorNotAShortList(argv[i], atoi(argv[i + 1]));
@@ -740,6 +794,8 @@ int main(int argc, char **argv) {
     testRemovedWordLeavesNoPairsAndNoContinuations();
     testEmptyDictionaryRoundTrip();
     testCorruptBytesAreRejected();
+    testShortIFoldsToIAsAnAccent();
+    testBulgarianDictionariesDemoteMultiWordSuggestions();
     printf("%d checks, %d failures\n", checks, failures);
     printf(failures == 0 ? "NATIVE TEST PASS\n" : "NATIVE TEST FAIL\n");
     return failures == 0 ? 0 : 1;

@@ -8,7 +8,7 @@ ENGINE   := $(shell command -v podman 2>/dev/null || command -v docker 2>/dev/nu
 IMAGE    ?= taen-build:local
 GRADLE_CACHE ?= $(HOME)/.cache/taen-gradle
 
-.PHONY: help build debug test test-build-scripts test-sign keystore-pass check fetch-voice-model voice-smoke nextword-eval leak-audit leak-audit-test leak-audit-device native-test native-test-tsan native-test-asan offline-build verify-repro keygen sign hooks container container-build container-verify-repro clean
+.PHONY: help build debug test test-build-scripts test-sign keystore-pass check fetch-voice-model voice-smoke nextword-eval leak-audit leak-audit-test leak-audit-device native-test native-test-tsan native-test-asan typing-test offline-build verify-repro keygen sign hooks container container-build container-verify-repro clean
 
 help:
 	@echo "build         unsigned release APK -> dist/taen-$(VERSION)-unsigned.apk (runs privacyCheck first)"
@@ -24,6 +24,7 @@ help:
 	@echo "leak-audit-device  scripted session on the phone (adb, audit build and release build) -> same report; about 25 minutes"
 	@echo "native-test   host build of the native dictionary core + serialization test (g++, no Android needed)"
 	@echo "native-test-tsan / native-test-asan  the same test built with ThreadSanitizer / AddressSanitizer"
+	@echo "typing-test   the native engine built for the host JVM + the typing tests on the device path (Robolectric); tools/typing-test.sh --eval <file> adds the typing evaluation"
 	@echo "offline-build the release build with --offline (needs one earlier online build)"
 	@echo "verify-repro  two clean builds of HEAD in separate directories; the unsigned APK hashes must match"
 	@echo "keygen        create a signing key outside the repo (~/.config/taen/release.p12)"
@@ -95,6 +96,9 @@ native-test-tsan:
 
 native-test-asan:
 	TAEN_NATIVE_SANITIZE=address tools/native-test.sh
+
+typing-test:
+	tools/typing-test.sh
 
 offline-build:
 	$(GRADLE) --offline :app:assembleRelease

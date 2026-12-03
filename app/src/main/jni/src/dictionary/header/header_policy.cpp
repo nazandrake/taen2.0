@@ -45,6 +45,12 @@ const char *const HeaderPolicy::FORGETTING_CURVE_PROBABILITY_VALUES_TABLE_ID_KEY
         "FORGETTING_CURVE_PROBABILITY_VALUES_TABLE_ID";
 
 const int HeaderPolicy::DEFAULT_MULTIPLE_WORDS_DEMOTION_RATE = 100;
+// The rate of a Bulgarian dictionary that does not set its own. Its word list gives thousands of words the highest probability
+// (4601 at 255 in the bundled main_bg.dict; the most probable English word has 222), so a split into such words costs nothing in
+// the language model and won over the one-letter correction that was meant ("здравеи" became "здраве и", not "здравей").
+// Rate 25 makes each left-out space cost four times as much (TypingEvalTest, rates 100, 50, 25 and 17: from 25 on one-key typos are
+// no longer split into short words; 17 also loses two words typed without the space between them).
+const int HeaderPolicy::BULGARIAN_MULTIPLE_WORDS_DEMOTION_RATE = 25;
 const float HeaderPolicy::MULTIPLE_WORD_COST_MULTIPLIER_SCALE = 100.0f;
 const int HeaderPolicy::DEFAULT_FORGETTING_CURVE_PROBABILITY_VALUES_TABLE_ID = 3;
 
@@ -78,8 +84,11 @@ const std::vector<int> HeaderPolicy::readLocale() const {
 }
 
 float HeaderPolicy::readMultipleWordCostMultiplier() const {
+    const bool isBulgarian = mLocale.size() >= 2 && mLocale[0] == 'b' && mLocale[1] == 'g'
+            && (mLocale.size() == 2 || mLocale[2] == '_' || mLocale[2] == '-');
     const int demotionRate = HeaderReadWriteUtils::readIntAttributeValue(&mAttributeMap,
-            MULTIPLE_WORDS_DEMOTION_RATE_KEY, DEFAULT_MULTIPLE_WORDS_DEMOTION_RATE);
+            MULTIPLE_WORDS_DEMOTION_RATE_KEY, isBulgarian ? BULGARIAN_MULTIPLE_WORDS_DEMOTION_RATE
+                    : DEFAULT_MULTIPLE_WORDS_DEMOTION_RATE);
     if (demotionRate <= 0) {
         return static_cast<float>(MAX_VALUE_FOR_WEIGHTING);
     }

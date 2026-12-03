@@ -4,13 +4,13 @@
 
 - Android 16: the keys sit higher, about where the phone's own keyboard has them, because the keyboard now leaves free the room of the system bar
   it replaces. The keys keep their size.
-- Better suggestions for messages: Bulgarian knows everyday words ("здравеи" becomes "здравей"), and both languages suggest the next word far more
-  often. A next-word model puts the words you often type first.
+- Better suggestions for messages: Bulgarian knows everyday words and fixes a word typed with и for й ("здравеи" becomes "здравей", not
+  "здраве и"), and both languages suggest the next word far more often. A next-word model puts the words you often type first.
 - Suggestions also show where an app asks for none (never in password fields); such fields learn like any other.
 - Android 16: клавишите са по-високо, горе-долу където са на клавиатурата на телефона, защото клавиатурата оставя свободно мястото на системната
   лента, която заменя. Клавишите са със същия размер.
-- По-добри предложения за съобщения: българският речник знае всекидневните думи ("здравеи" става "здравей"), а двата езика много по-често предлагат
-  следващата дума. Моделът за следваща дума слага първи думите, които често пишете.
+- По-добри предложения за съобщения: българският речник знае всекидневните думи и поправя дума, написана с "и" вместо "й" ("здравеи" става
+  "здравей", а не "здраве и"), а двата езика много по-често предлагат следващата дума. Моделът за следваща дума слага първи думите, които често пишете.
 - Предложения има и там, където приложението иска да няма (никога в полета за парола); такива полета учат като всички други.
 
 Details:
@@ -23,10 +23,18 @@ Details:
 - Dictionaries: rebuilt by tools/build-dicts.sh from the same Leipzig word lists plus word and word-pair counts of film and series subtitles (OPUS
   OpenSubtitles2018); only words and pairs seen at least five times, no new words, vulgar words and slurs left out; no text is in the app. The
   about 270 most frequent everyday Bulgarian words get their conversational frequency (raising more of them made glide typing pick the wrong word
-  more often). On message sentences (80 per language, and 40 more written before the build, in brackets) the next word is among the first three
-  after a space: Bulgarian 8.5 -> 30.6 % (5.7 -> 29.7 %), English 8.5 -> 28.3 % (8.5 -> 26.9 %). A one-key typo is fixed: Bulgarian 83.9 -> 85.1 %
-  (87.5 -> 89.8 %), English unchanged (93.5 %, 92.4 %). The Bulgarian strip after a space is no longer empty for lack of a word pair (was 6.2 %,
-  7.4 %). The APK is about 2.3 MB larger (29.0 -> 31.4 MB). Licences and attribution: NOTICE.
+  more often). Measured the way the phone types (tools/typing-test.sh --eval: taps on the keys of a 1080 x 1920 phone go through the keyboard and
+  its dictionary engine, and what the field holds after the space counts), on message sentences (80 per language, and 40 more written before the
+  build, in brackets): the next word is among the first three after a space: Bulgarian 8.5 -> 22.5 % (5.7 -> 25.1 %), English 8.7 -> 30.3 %
+  (7.7 -> 28.2 %). The Bulgarian strip after a space is no longer empty for lack of a word pair (was 6.2 %). The APK is about 2.3 MB larger
+  (29.0 -> 31.4 MB). Licences and attribution: NOTICE.
+- Typing: й counts as и with a mark, the way é counts as e, so a Bulgarian word typed with и for й (or й for и) is found and corrected. In Bulgarian
+  a correction into several words now costs four times as much: thousands of Bulgarian dictionary words share the highest frequency, so a split
+  into short words cost nothing and won ("здраве и", "ха и де"). Measured the same way on 150 everyday words per language (the words of the 40
+  sentences written before the build in brackets), each tap a little off the centre of its key, 2.0.8 -> 2.0.9, Bulgarian phonetic: й typed as и
+  fixed 8 -> 83 % (0 -> 100 %; the rest are typos that are words themselves, such as "мои"), и typed as й 3 -> 100 % (26 -> 71 %), one key next to
+  the right one 9 -> 68 % (39 -> 58 %), a left-out space 40 -> 72 %, words typed right kept 100 % (98 %, as in 2.0.8). English: one key next to the
+  right one unchanged (73 %, 58 %), a left-out space 58 -> 72 %.
 - Suggestions: "Always show suggestions" (Settings > Text correction) is now on by default. Web text fields still follow the app's request unless you also
   turn off "Don’t always show suggestions for web edit fields". What may be learned in a field is decided as before: nothing in password, no-learning or incognito fields.
 - Next-word model: nothing new is stored and no typing sample is kept; the learned words are the ones the keyboard already keeps (Settings > Privacy >
