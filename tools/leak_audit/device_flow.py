@@ -722,9 +722,15 @@ def set_pinned_copy_key(run, pinned):
     time.sleep(1.5)
 
 
+def keyboard_strip_texts(run):
+    """Every text or description of the keyboard window (not the helper's) on the screen now."""
+    return [x["text"] or x["desc"] for x in run.dev.nodes(True) if x["pkg"].startswith(run.pkg) and (x["text"] or x["desc"])]
+
+
 def copy_from_password_field(run, text):
     """Types `text` in a password field and taps the Copy key on its strip (the key pinned by set_pinned_copy_key; with no selection it copies the whole field text).
-    Returns (the key was there, the text of the system clip, its sensitive flag) read as another app reads them."""
+    Returns (the key was there, the text of the system clip, its sensitive flag) read as another app reads them, then the clipboard suggestion chip and the keyboard
+    window texts of the field that read opened: the first field after the copy, still on the screen when the read is done."""
     d = run.dev
     run.field("password")
     d.type_keys("en", text)
@@ -733,7 +739,7 @@ def copy_from_password_field(run, text):
         d.tap(copy["cx"], copy["cy"])
         time.sleep(1)
     copied, sensitive = run.read_system_clip_flag()
-    return bool(copy), copied, sensitive
+    return bool(copy), copied, sensitive, suggestion_chip(run), keyboard_strip_texts(run)
 
 
 def secure_clipboard_check(run):
@@ -758,7 +764,7 @@ def secure_clipboard_check(run):
         toolbars += [expand_state(run, f, "on", normalize=False) for f in PASSWORD_FOCUSES]
         try:
             set_pinned_copy_key(run, True)
-            shown, copied, sensitive = copy_from_password_field(run, CANARIES["clip_secure"])
+            shown, copied, sensitive, _chip, _strip = copy_from_password_field(run, CANARIES["clip_secure"])
         finally:
             set_pinned_copy_key(run, False)
         run.field("normal")
@@ -797,8 +803,8 @@ def suggestion_chip(run):
 def secure_suggestion_check(run):
     """D6d: with "Suggest clipboard content" and "Clipboard keys in password fields" on, a normal copy is offered as a clipboard suggestion in the next normal field
     (control), and a copy made in a password field with the Copy key pinned to its strip (the keyboard's own copy, flagged sensitive; see set_pinned_copy_key) is not
-    offered there, neither as text nor as stars. Both settings and the pin are put back."""
-    d = run.dev
+    offered there, neither as text nor as stars. The next field is the one that reads the system clip right after the copy (copy_from_password_field looks at
+    its strip); the field opened after it is looked at too. Both settings and the pin are put back."""
     set_suggest_clipboard(run)
     set_clipboard_secure_fields(run)
     try:
@@ -808,19 +814,19 @@ def secure_suggestion_check(run):
         control_chip = suggestion_chip(run)
         try:
             set_pinned_copy_key(run, True)
-            shown, copied, sensitive = copy_from_password_field(run, CANARIES["clip_secure_suggest"])
+            shown, copied, sensitive, chip_next, strip_next = copy_from_password_field(run, CANARIES["clip_secure_suggest"])
         finally:
             set_pinned_copy_key(run, False)
         run.field("normal")
         chip_after = suggestion_chip(run)
-        strip_after = [x["text"] or x["desc"] for x in d.nodes(True) if x["pkg"].startswith(run.pkg) and (x["text"] or x["desc"])]
+        strip_after = keyboard_strip_texts(run)
     finally:
         set_clipboard_secure_fields(run)
         set_suggest_clipboard(run)
-    problems = dc.secure_suggestion_problems(control_chip, copied, sensitive, chip_after, strip_after, CANARIES["clip_secure_suggest"], CANARIES["clip_suggest"])
+    problems = dc.secure_suggestion_problems(control_chip, copied, sensitive, chip_next, strip_next, chip_after, strip_after, CANARIES["clip_secure_suggest"], CANARIES["clip_suggest"])
     return verdict("D6d", "Clipboard suggestion: a copy made in a password field (flagged sensitive) is never offered in the next field; a normal copy is (control)", problems,
-                   "normal copy offered as %r; the password copy (sensitive %s) is offered as %r" % (control_chip, sensitive, chip_after),
-                   ["strip after the password copy: %s" % strip_after, "copied: %r" % copied, "pinned Copy key on the password field's strip: %s" % shown])
+                   "normal copy offered as %r; the password copy (sensitive %s) is offered as %r in the next field and %r in the one after it" % (control_chip, sensitive, chip_next, chip_after),
+                   ["strip of the next field after the password copy: %s" % strip_next, "strip of the field after it: %s" % strip_after, "copied: %r" % copied, "pinned Copy key on the password field's strip: %s" % shown])
 
 
 def language_key_check(run):

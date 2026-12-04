@@ -344,12 +344,16 @@ def secure_suggestion_checks():
     """D6d detects a password copy offered as a clipboard suggestion (as text or as stars) and a missing control or copy."""
     import device_checks as dc
     c, n = dc.CANARIES["clip_secure_suggest"], dc.CANARIES["clip_suggest"]
-    good = dict(control_chip=n, copied=c, sensitive=True, chip_after=None, strip_after=["Clipboard", "Paste"], canary=c, control_canary=n)
+    good = dict(control_chip=n, copied=c, sensitive=True, chip_next=None, strip_next=["Clipboard", "Paste"], chip_after=None, strip_after=["Clipboard", "Paste"], canary=c, control_canary=n)
     planted = {
-        "password copy offered as a chip": dict(good, chip_after="*" * len(c)),
-        "password copy offered as text": dict(good, chip_after=c),
-        "stars on the strip": dict(good, strip_after=["*" * len(c)]),
-        "the copy itself on the strip": dict(good, strip_after=[c]),
+        "password copy offered as a chip in the next field": dict(good, chip_next="*" * len(c)),
+        "password copy offered as text in the next field": dict(good, chip_next=c),
+        "stars on the strip of the next field": dict(good, strip_next=["*" * len(c)]),
+        "the copy itself on the strip of the next field": dict(good, strip_next=[c]),
+        "password copy offered as a chip in the later field": dict(good, chip_after="*" * len(c)),
+        "password copy offered as text in the later field": dict(good, chip_after=c),
+        "stars on the strip of the later field": dict(good, strip_after=["*" * len(c)]),
+        "the copy itself on the strip of the later field": dict(good, strip_after=[c]),
         "no control chip": dict(good, control_chip=None),
         "control chip of another clip": dict(good, control_chip="other"),
         "copy not on the clipboard": dict(good, copied="other"),

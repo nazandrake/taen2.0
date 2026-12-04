@@ -248,10 +248,11 @@ def secure_clipboard_problems(control_has_paste, off_has_paste, on_keys, toolbar
     return problems
 
 
-def secure_suggestion_problems(control_chip, copied, sensitive, chip_after, strip_after, canary, control_canary):
+def secure_suggestion_problems(control_chip, copied, sensitive, chip_next, strip_next, chip_after, strip_after, canary, control_canary):
     """D6d: a copy flagged sensitive is never offered as a clipboard suggestion. control_chip: the text of the clipboard suggestion shown in a normal field after a
-    normal copy (None when none is shown); copied, sensitive: the system clip after the copy in a password field; chip_after: the suggestion text shown in the next
-    normal field then (None when none); strip_after: every text of the keyboard window then. A starred chip (the password's length in stars) counts as offered."""
+    normal copy (None when none is shown); copied, sensitive: the system clip after the copy in a password field; chip_next, strip_next: the suggestion text (None
+    when none) and every text of the keyboard window in the first normal field after that copy (the field that reads the clip); chip_after, strip_after: the same in
+    the normal field opened after it. A starred chip (the password's length in stars) counts as offered."""
     problems = []
     if not control_chip or control_canary not in control_chip:
         problems.append("a normal copy was not offered in the next field (chip %r): the check has no positive control" % control_chip)
@@ -259,9 +260,10 @@ def secure_suggestion_problems(control_chip, copied, sensitive, chip_after, stri
         problems.append("the copy key did not put the password field's text on the clipboard (got %r)" % copied)
     if sensitive is not True:
         problems.append("the copy made in a password field is not flagged sensitive (flag %r)" % sensitive)
-    if chip_after is not None:
-        problems.append("the copy made in a password field is offered as a clipboard suggestion in the next field (chip %r)" % chip_after)
     stars = "*" * len(canary)
-    if any(canary in t or stars in t for t in strip_after):
-        problems.append("the copy made in a password field, or its stars, is on the strip of the next field: %s" % strip_after)
+    for where, chip, strip in (("next", chip_next, strip_next), ("later", chip_after, strip_after)):
+        if chip is not None:
+            problems.append("the copy made in a password field is offered as a clipboard suggestion in the %s field (chip %r)" % (where, chip))
+        if any(canary in t or stars in t for t in strip):
+            problems.append("the copy made in a password field, or its stars, is on the strip of the %s field: %s" % (where, strip))
     return problems

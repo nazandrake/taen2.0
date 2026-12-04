@@ -158,13 +158,125 @@ class StepsOnThePhone(unittest.TestCase):
 
     def test_the_pinned_copy_key_is_tapped_and_the_clip_read(self):
         phone = FakePhone([node("Copy", bounds=(900, 1100, 1000, 1200))])
-        self.assertEqual(fl.copy_from_password_field(phone, CANARY), (True, CANARY, True))
+        self.assertEqual(fl.copy_from_password_field(phone, CANARY), (True, CANARY, True, None, ["Copy"]))
         self.assertEqual([e for e in phone.events if e[0] in ("field", "type", "tap")], [("field", "password", {}), ("type", CANARY), ("tap", 950, 1150)])
 
     def test_without_the_key_nothing_is_tapped_and_the_row_says_so(self):
         phone = FakePhone([])
         self.assertEqual(fl.copy_from_password_field(phone, CANARY)[0], False)
         self.assertEqual([e for e in phone.events if e[0] == "tap"], [])
+
+
+SUGGEST = dc.CANARIES["clip_suggest"]
+SECURE_SUGGEST = dc.CANARIES["clip_secure_suggest"]
+
+
+class SuggestionPhone(FakePhone):
+    """A phone for D6d. The keyboard offers the normal copy as a chip in every normal field of the control. After the password copy (a tap on the Copy key) it offers
+    the sensitive text as a chip in the normal fields whose number after the copy is in `leaks` (1 = the field that comes next, 2 = the one after, and so on)."""
+
+    def __init__(self, leaks=()):
+        super().__init__([node("Copy", bounds=(900, 1100, 1000, 1200))])
+        self.leaks = set(leaks)
+        self.copied = False
+        self.normal_fields_after_copy = 0
+        self.fake_chip = None
+
+    def tap(self, x, y):
+        super().tap(x, y)
+        self.copied = True  # the Copy key of the password field's strip is the only thing tapped
+        self.normal_fields_after_copy = 0
+
+    def field(self, focus="normal", **extras):
+        super().field(focus, **extras)
+        if focus != "normal":
+            return
+        if self.copied:
+            self.normal_fields_after_copy += 1
+            leaking = self.normal_fields_after_copy in self.leaks
+            self.fake_chip = SECURE_SUGGEST if leaking else None
+        else:
+            self.fake_chip = SUGGEST
+
+    def read_system_clip_flag(self):  # as the real one: it opens the next normal field itself
+        self.field("normal", read=True)
+        return SECURE_SUGGEST, True
+
+    def nodes(self, windows=False):
+        chip = [dict(node(text=self.fake_chip, cls="TextView"), id="clipboard_suggestion_text")] if self.fake_chip else []
+        return list(self.screen) + chip
+
+
+class SecureSuggestionSteps(unittest.TestCase):
+    """D6d on a fake phone: the sensitive chip is looked for in the field that comes next after the password copy and in the one after it."""
+
+    def setUp(self):
+        self._sleep = fl.time.sleep
+        fl.time.sleep = lambda s: None
+        names = ("set_suggest_clipboard", "set_clipboard_secure_fields", "set_pinned_copy_key")
+        self._patches = [mock.patch.object(fl, n, lambda *a, **k: None) for n in names]
+        for p in self._patches:
+            p.start()
+
+    def tearDown(self):
+        for p in self._patches:
+            p.stop()
+        fl.time.sleep = self._sleep
+
+    def run_d6d(self, leaks):
+        return fl.secure_suggestion_check(SuggestionPhone(leaks))
+
+    def test_a_chip_only_in_the_first_field_after_the_copy_fails(self):  # the field that read_system_clip_flag opens is the next one
+        r = self.run_d6d(leaks=(1,))
+        self.assertEqual(r.status, "FAIL", r.summary)
+        self.assertIn("offered as a clipboard suggestion in the next field", r.summary + " ".join(r.details))
+
+    def test_a_chip_only_in_the_later_field_fails(self):
+        self.assertEqual(self.run_d6d(leaks=(2,)).status, "FAIL")
+
+    def test_a_chip_in_both_fields_fails(self):
+        self.assertEqual(self.run_d6d(leaks=(1, 2)).status, "FAIL")
+
+    def test_no_chip_in_either_field_passes_with_the_normal_copy_as_control(self):
+        r = self.run_d6d(leaks=())
+        self.assertEqual(r.status, "PASS", r.summary)
+        self.assertIn("normal copy offered as %r" % SUGGEST, r.summary)
+
+    def test_the_password_copy_reads_the_chip_of_the_next_field_before_another_field_opens(self):
+        phone = SuggestionPhone(leaks=(1,))
+        shown, copied, sensitive, chip_next, strip_next = fl.copy_from_password_field(phone, SECURE_SUGGEST)
+        self.assertEqual((shown, copied, sensitive, chip_next), (True, SECURE_SUGGEST, True, SECURE_SUGGEST))
+        self.assertIn(SECURE_SUGGEST, strip_next)
+        self.assertEqual([e[1] for e in phone.events if e[0] == "field"], ["password", "normal"])  # the field of the read and no other
+        clean = SuggestionPhone(leaks=())
+        self.assertIsNone(fl.copy_from_password_field(clean, SECURE_SUGGEST)[3])  # positive control: the same call sees no chip when none is shown
+
+
+class SecureSuggestionProblems(unittest.TestCase):
+    def args(self, **change):
+        a = dict(control_chip=SUGGEST, copied=SECURE_SUGGEST, sensitive=True, chip_next=None, strip_next=["Clipboard"], chip_after=None, strip_after=["Clipboard"],
+                 canary=SECURE_SUGGEST, control_canary=SUGGEST)
+        a.update(change)
+        return a
+
+    def test_clean_data(self):
+        self.assertEqual(dc.secure_suggestion_problems(**self.args()), [])
+
+    def test_each_field_and_each_form_of_the_leak(self):
+        stars = "*" * len(SECURE_SUGGEST)
+        for change in (dict(chip_next=SECURE_SUGGEST), dict(chip_next=stars), dict(chip_after=SECURE_SUGGEST), dict(chip_after=stars)):
+            p = dc.secure_suggestion_problems(**self.args(**change))
+            self.assertEqual(len(p), 1, change)
+            self.assertIn("offered as a clipboard suggestion in the %s field" % ("next" if "chip_next" in change else "later"), p[0])
+        for change in (dict(strip_next=[SECURE_SUGGEST]), dict(strip_next=[stars]), dict(strip_after=[SECURE_SUGGEST]), dict(strip_after=[stars])):
+            p = dc.secure_suggestion_problems(**self.args(**change))
+            self.assertEqual(len(p), 1, change)
+            self.assertIn("is on the strip of the %s field" % ("next" if "strip_next" in change else "later"), p[0])
+
+    def test_the_selftest_plants_each_failure(self):
+        rows = selftest.secure_suggestion_checks()
+        self.assertEqual(rows[0].status, "PASS", rows[0].summary)
+        self.assertNotIn("=False", rows[0].summary)
 
 
 class PinnedKeysDialog(unittest.TestCase):
