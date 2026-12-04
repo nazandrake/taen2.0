@@ -121,14 +121,16 @@ def export_control(data):
     return Result("T-D10", "D10 can fail: the same export scan finds a canary appended to the file", PASS if ok else FAIL, "planted hits: %s" % hits["latin"])
 
 
-def clip_results(run, found, pasted, system_clip, other_read):
+def clip_results(run, found, pasted, system_clip, other_read, proofs):
+    """D6 from what was read; a copy whose field has no binding proof (proofs.missing) makes it a GAP unless a kept copy or a readable store is leak evidence
+    (dc.bound_verdict)."""
     problems = []
     if not found["clip_normal"]:
         problems.append("the normal copy is not in the history (the check has no positive control)")
     if found["clip_sensitive"]:
-        problems.append("the copy flagged sensitive is in the history")
+        problems.append(dc.Leak("the copy flagged sensitive is in the history"))
     if found["clip_password"]:
-        problems.append("the copy made in a password field is in the history")
+        problems.append(dc.Leak("the copy made in a password field is in the history"))
     if not pasted or CANARIES["clip_normal"] not in pasted:
         problems.append("paste from the history did not insert the entry (got %r)" % pasted)
     if system_clip is None or CANARIES["clip_password"] not in system_clip:
@@ -136,11 +138,17 @@ def clip_results(run, found, pasted, system_clip, other_read):
     d = run.dev
     denied = d.sh("ls /data/user/0/%s/no_backup 2>&1" % run.pkg)
     if "Permission denied" not in denied and "No such file" not in denied:
-        problems.append("another UID (shell) could list the app's private directory: " + denied[:100])
-    return verdict("D6", "Clipboard: normal copy kept (control), sensitive and password-field copies not kept, history paste leaves the system clip, other UIDs cannot read the stores", problems,
-                   "history shows %s; paste inserted the entry; the system clip stayed %r; shell UID: %s" % (
-                       sorted(k for k, v in found.items() if v), system_clip, denied.strip()[:60]),
-                   ["found: %s" % found, "pasted field: %r" % pasted])
+        problems.append(dc.Leak("another UID (shell) could list the app's private directory: " + denied[:100]))
+    return dc.bound_verdict("D6", "Clipboard: normal copy kept (control), sensitive and password-field copies not kept, history paste leaves the system clip, other UIDs cannot read the stores",
+                            problems, proofs.missing, "history shows %s; paste inserted the entry; the system clip stayed %r; shell UID: %s" % (
+                                sorted(k for k, v in found.items() if v), system_clip, denied.strip()[:60]),
+                            ["found: %s" % found, "pasted field: %r" % pasted] + proofs.lines)
+
+
+def clipboard_check(run):
+    """D6: the copies of Run.clipboard_session, the history read, then the system clip as another app reads it."""
+    found, pasted, proofs = run.clipboard_session()
+    return clip_results(run, found, pasted, run.read_system_clip(), None, proofs)
 
 
 def run_all(root, args):
@@ -238,15 +246,7 @@ def flow(run, audit_apk, release_apk):
                        "learned word suggested in a normal field; the password-field word was not suggested", notes + ["strip normal: %s" % strip_normal[-5:], "strip password-word prefix: %s" % strip_pw[-5:]])
 
     run.step("D11", "Typing session", typing)
-    clip = {}
-
-    def clips():
-        found, pasted = run.clipboard_session()
-        sysclip = run.read_system_clip()
-        clip.update(found=found, pasted=pasted, sysclip=sysclip)
-        return clip_results(run, found, pasted, sysclip, None)
-
-    run.step("D6", "Clipboard", clips)
+    run.step("D6", "Clipboard", lambda: clipboard_check(run))
     run.step("D6b", "Clipboard at service start", lambda: fl.clipboard_restart_check(run))
     run.step("D6e", "Clipboard copy before the keyboard starts in a password field", lambda: fl.clipboard_race_check(run))
     run.step("D6f", "Clipboard copy, then a move to a normal field within the wait", lambda: fl.clipboard_move_on_check(run))
@@ -361,7 +361,7 @@ def _rehearsal(run, session):
     d.sh("settings put secure enabled_accessibility_services %s/taen.audit.ReadService; settings put secure accessibility_enabled 1" % HELPER)
     time.sleep(3)
     run.field("normal")
-    mark = len(fl.helper_log(run))
+    mark = fl.helper_mark(run)
     d.sh("input text '%s'" % CANARIES["trigger_word"])
     time.sleep(1.0)
     d.tap(990, 1822)  # Enter on the soft keyboard

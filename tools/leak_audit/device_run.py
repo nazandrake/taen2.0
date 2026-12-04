@@ -5,6 +5,7 @@ release APK (non-debuggable: network, log, backup, screenshot and dump checks on
 (taen.audit.helper, no network permission). Restores the default keyboard and leaves the phone asleep, whatever happens."""
 import glob
 import importlib.util
+import itertools
 import os
 import re
 import shutil
@@ -28,6 +29,47 @@ HELPER_ACTIVITY = HELPER + "/taen.audit.FieldActivity"
 LAUNCH_FLAGS = "-f 0x10008000"  # NEW_TASK | CLEAR_TASK: a fresh helper task every time
 ORIGINAL_IME = "com.android.inputmethod.latin/.LatinIME"
 CLIP_SETTLE_WAIT = 3.5  # seconds after a copy: the keyboard keeps a copy ClipboardHistoryManager.SETTLE_MILLIS (1.5 s) before it stores it
+
+
+FIELD_MARKS = itertools.count(1)  # with the time in microseconds: a mark no field opened before (in this run or an earlier one) has
+
+
+class UnboundField(RuntimeError):
+    """No proof that the keyboard is bound to the field the audit opened last (Run.bound_proof): a reading then proves no PASS (device_checks.bound_verdict)."""
+
+
+class Proofs:
+    """The binding proofs of one check, collected without ending it: every reading is still taken, so leak evidence in it counts (device_checks.bound_verdict
+    decides: leak evidence FAILs, else a missing proof is a GAP). `lines` are the proofs, `missing` the readings without one and why."""
+
+    def __init__(self, run):
+        self.run, self.lines, self.missing = run, [], []
+
+    def take(self, label, read=None):
+        """Runs read() (default: run.bound_proof; also run.field_attached, run.started_before) and records its proof under `label`, or the reason it has none
+        (UnboundField). Returns the proof or None."""
+        try:
+            proof = (read or self.run.bound_proof)()
+        except UnboundField as e:
+            self.missing.append("%s: %s" % (label, e))
+            return None
+        self.lines.append("%s: %s" % (label, proof))
+        return proof
+
+    def nodes(self, label):
+        """One dump of the screen for a reading behind a negative assertion (no chip, no key, no toolbar): the binding is proven before and after the dump. The
+        dump is taken and returned whatever the proofs say (what it shows still counts); a binding lost before the dump is missing even if it comes back after.
+        Returns (nodes, proof or None)."""
+        try:
+            self.run.bound_proof()
+            lost = None
+        except UnboundField as e:
+            lost = e
+        nodes = self.run.dev.nodes(True)
+        if lost is not None:
+            self.missing.append("%s: %s" % (label, lost))
+            return nodes, None
+        return nodes, self.take(label)
 
 
 def load_device_scan(root):
@@ -112,41 +154,81 @@ class Run:
             time.sleep(0.9)
         raise RuntimeError("not found by scrolling: " + text)
 
+    BIND_TIMEOUT_S, BIND_POLLS, BIND_POLL_S = 20, 40, 0.5  # field() waits for the keyboard to bind to the new field: 20 s, at most 40 readings 0.5 s apart
+
+    binding = None  # {"focus", "mark", "proof", "state"} of the field that field() opened last; proof None when the keyboard never bound to it
+
     def field(self, focus="normal", **extras):
-        d = self.dev
-        d.sh("am start %s -n %s --es focus %s%s" % (LAUNCH_FLAGS, HELPER_ACTIVITY, focus, "".join(
-            (" --ez %s %s" % (k, str(v).lower())) if isinstance(v, bool) else (" --ei %s %d" % (k, v)) if isinstance(v, int) else (" --es %s '%s'" % (k, v)) for k, v in extras.items())))
+        """Opens the helper's field and waits (bounded) until the keyboard is bound to it (binding_proof); the result is self.binding, which bound_proof and
+        Proofs.nodes use. Every field gets a new mark (the helper puts it in the field's privateImeOptions), so the keyboard of the field before can never pass
+        for this one. `normalize=False` (not an extra of the helper) leaves the keyboard as it is: normalize_keyboard taps (the arrow of the toolbar, Close of
+        the clipboard view), and a tap under the helper's overlay is a covered touch that makes the keyboard warn, which starts its 10 s wait for the next one."""
+        normalize = extras.pop("normalize", True)
+        mark, command = self.field_command(focus, **extras)
+        self.dev.sh(command)
         time.sleep(2.5)
+        self.binding = None
         if extras.get("keyboard", True) is not False:
-            for _ in range(12):  # the keyboard window is up when the window tree has an input method window
-                if 'type="TYPE_INPUT_METHOD"' in d.tree(windows=True):
-                    break
-                time.sleep(1)
+            self.await_field(focus, mark)
             time.sleep(0.8)
-            self.normalize_keyboard()
+            if normalize:
+                self.normalize_keyboard()
 
-    INPUT_TYPES = {"normal": 0x1, "password": 0x81}  # the inputType of the helper's fields (FieldActivity)
+    @staticmethod
+    def field_command(focus, **extras):
+        """(mark, the `am start` of the helper's `focus` field with that new mark). field() runs it; D6f runs two of them in one shell command, so that the
+        phone itself times the second start (the marks change nothing of that timing)."""
+        mark = "%s.%d.%d" % (focus, time.time_ns() // 1000, next(FIELD_MARKS))
+        return mark, "am start %s -n %s --es focus %s --es nonce %s%s" % (LAUNCH_FLAGS, HELPER_ACTIVITY, focus, mark, "".join(
+            (" --ez %s %s" % (k, str(v).lower())) if isinstance(v, bool) else (" --ei %s %d" % (k, v)) if isinstance(v, int) else (" --es %s '%s'" % (k, v)) for k, v in extras.items()))
 
-    def field_attached(self, focus, timeout=20, **extras):
-        """Opens the helper's field in a NEW process and returns when the keyboard service itself has started its input there (its own state in
-        dumpsys input_method: process, input type and package), so what follows happens with the keyboard attached, however long that took. The
-        wait that this replaces was a fixed number of seconds. A keyboard that does not attach in `timeout` seconds raises (the check is a GAP, never a PASS)."""
-        d = self.dev
-        d.sh("am force-stop %s" % HELPER)
+    def await_field(self, focus, mark):
+        """Waits (bounded) for the keyboard to bind to the field opened with `mark` (field_command) and makes it the field of bound_proof and Proofs.nodes."""
+        self.binding = self.await_binding(focus, mark)
+
+    def started_before(self, focus, mark, next_mark):
+        """The proof that the keyboard started its input in the traced field with `mark` (opened with trace=True) before the field with `next_mark` opened:
+        the field's own line in the helper's log (device_checks.input_start_proof), by this build's keyboard. Raises UnboundField otherwise (a GAP, never a PASS)."""
+        lines = self.dev.adb("logcat", "-d", "-s", "AuditHelper:I").stdout.decode(errors="replace").splitlines()
+        proof = dc.input_start_proof(lines, mark, "%s/%s" % (self.pkg, dc.KEYBOARD_SERVICE), next_mark)
+        if not proof:
+            raise UnboundField("no proof that the keyboard started its input in the %s field %s before the next field %s opened (helper log: %s)" % (
+                focus, mark, next_mark, [l[-120:] for l in lines if mark in l or next_mark in l][:4]))
+        return proof
+
+    def ime_state(self):
+        return dc.ime_input_state(self.dev.sh("dumpsys input_method", timeout=30))
+
+    def await_binding(self, focus, mark):
+        state, end = None, time.time() + self.BIND_TIMEOUT_S
+        for _ in range(self.BIND_POLLS):
+            state = self.ime_state()
+            proof = dc.binding_proof(state, HELPER, mark)
+            if proof:
+                return {"focus": focus, "mark": mark, "proof": proof, "state": state}
+            if time.time() > end:
+                break
+            time.sleep(self.BIND_POLL_S)
+        return {"focus": focus, "mark": mark, "proof": None, "state": state}
+
+    def bound_proof(self):
+        """The owner of "the keyboard is bound to the field that field() opened last": that field's binding was proven when it opened, and the keyboard's state
+        now still proves it (same mark). Returns the proof line; raises UnboundField otherwise (the check is a GAP, never a PASS)."""
+        b = self.binding
+        if not b or not b["proof"]:
+            raise UnboundField("no proof that the keyboard bound to the %s field just opened (keyboard state: %s)" % (b and b["focus"], b and b["state"]))
+        now = self.ime_state()
+        if not dc.binding_proof(now, HELPER, b["mark"]):
+            raise UnboundField("the keyboard is no longer bound to the %s field %s (keyboard state: %s)" % (b["focus"], b["mark"], now))
+        return b["proof"] + "; still bound after the reading"
+
+    def field_attached(self, focus, **extras):
+        """Opens the helper's field in a NEW process and returns the proof that the keyboard has started its input there (bound_proof), so what follows
+        happens with the keyboard attached, however long that took. Raises UnboundField when it did not (the field is open all the same; Proofs.take records it)."""
+        self.dev.sh("am force-stop %s" % HELPER)
         time.sleep(1)
         self.field(focus, **extras)
-        pids = d.sh("pidof %s" % HELPER).split()
-        if not pids or not pids[0].isdigit():
-            raise RuntimeError("the helper has no process after it was started")
-        pid, want = int(pids[0]), self.INPUT_TYPES[focus]
-        end = time.time() + timeout
-        state = None
-        while time.time() < end:
-            state = dc.ime_input_state(d.sh("dumpsys input_method", timeout=30))
-            if dc.keyboard_started_in(state, HELPER, pid, want):
-                return
-            time.sleep(0.3)
-        raise RuntimeError("the keyboard did not start its input in the helper's %s field within %d s (keyboard state: %s)" % (focus, timeout, state))
+        return self.bound_proof()
 
     def copy_in_field(self, text, sensitive=False):
         """The helper puts `text` on the clipboard now (it is in front with its field focused). Raises when the helper did not do it."""
@@ -397,11 +479,12 @@ class Run:
         return notes, strip_normal, strip_pw
 
     def clipboard_session(self):
-        """D6: a normal copy is kept, a sensitive one and one made in a password field are not; paste from the history leaves the system clip alone."""
+        """D6: a normal copy is kept, a sensitive one and one made in a password field are not; paste from the history leaves the system clip alone. Each copy
+        is made whatever its field's proof says (Proofs: a missing one is recorded), so the history is always read. Returns (found, pasted, proofs)."""
         d = self.dev
-        found = {}
+        found, proofs = {}, Proofs(self)
         for key, focus, sens in (("clip_normal", "normal", False), ("clip_sensitive", "normal", True), ("clip_password", "password", False)):
-            self.field_attached(focus)  # the copy comes when the keyboard has started its input there, not after a fixed wait
+            proofs.take("%s copied with the keyboard bound" % key, lambda: self.field_attached(focus))  # the copy comes when the keyboard has started its input there, not after a fixed wait
             self.copy_in_field(CANARIES[key], sensitive=sens)
             time.sleep(CLIP_SETTLE_WAIT)
         self.field("normal")
@@ -415,7 +498,7 @@ class Run:
             time.sleep(1.2)
             pasted = self.field_text()
         self.close_clipboard()
-        return found, pasted
+        return found, pasted, proofs
 
     def close_clipboard(self):
         n = self.dev.find("Close clipboard history", windows=True)

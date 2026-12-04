@@ -302,13 +302,32 @@ def clipboard_pin_checks():
 
 
 def secure_clipboard_checks():
-    """D6c detects each way the setting can leak: a paste key with the setting off, none with it on, an unflagged copy, a copy in the history, no control."""
+    """D6c detects each way the setting and the toolbar rule can leak: a paste key with the setting off, a missing key with it on, a toolbar (or its keys after the expand
+    key) in any password variation, an unflagged copy, a copy in the history, a missing control."""
     import device_checks as dc
     c = dc.CANARIES["clip_secure"]
-    good = dict(control_has_paste=True, off_has_paste=False, on_has_paste=True, copied=c, sensitive=True, history=["clip entry"], canary=c, kept_control=True)
+    on_keys = {k: True for k in dc.NUMBER_PASSWORD_KEYS}
+    closed = [dict(setting=s, focus=f, start=[], expand_found=True, after=[], after_up=True) for s in ("off", "on") for f in ("password", "numberpassword", "visiblepassword", "webpassword")]
+    good = dict(control_has_paste=True, off_has_paste=False, off_strip_up=True, on_keys=on_keys, toolbars=closed, control_toolbar=dict(start=[], expand_found=True, after=["Clipboard", "Undo"]),
+                pinned_copy_shown=True, copied=c, sensitive=True, history=["clip entry"], canary=c, kept_control=True)
+
+    def toolbar(**change):
+        return closed[:3] + [dict(closed[3], **change)] + closed[4:]
     planted = {
         "paste key with the setting off": dict(good, off_has_paste=True),
-        "no paste key with the setting on": dict(good, on_has_paste=False),
+        "no paste key with the setting on": dict(good, on_keys=dict(on_keys, Paste=False)),
+        "no select all with the setting on": dict(good, on_keys=dict(on_keys, **{"Select all": False})),
+        "no clear all with the setting on": dict(good, on_keys=dict(on_keys, **{"Clear all text": False})),
+        "toolbar keys when a web password field starts": dict(good, toolbars=toolbar(start=["Clipboard"])),
+        "the expand key of a web password field opens the toolbar": dict(good, toolbars=toolbar(after=["Clipboard", "Emoji"])),
+        "toolbar in a password field with the setting off": dict(good, toolbars=[dict(closed[0], start=["Undo"])] + closed[1:]),
+        "no password field looked at": dict(good, toolbars=[]),
+        "no keyboard strip in the number password field with the setting off": dict(good, off_strip_up=False),
+        "no keyboard strip (no expand key) when a web password field starts": dict(good, toolbars=toolbar(expand_found=False)),
+        "no keyboard on the screen after the tap on the expand key of a web password field": dict(good, toolbars=toolbar(after_up=False)),
+        "the plain field's expand key opens nothing": dict(good, control_toolbar=dict(start=[], expand_found=True, after=[])),
+        "no expand key in the plain field": dict(good, control_toolbar=dict(start=[], expand_found=False, after=["Clipboard"])),
+        "no pinned Copy key on the strip": dict(good, pinned_copy_shown=False),
         "copy not on the clipboard": dict(good, copied="other"),
         "copy not flagged sensitive": dict(good, sensitive=False),
         "flag unreadable": dict(good, sensitive=None),
@@ -320,7 +339,7 @@ def secure_clipboard_checks():
     control_ok = not dc.secure_clipboard_problems(**good)
     failed = {name: bool(dc.secure_clipboard_problems(**args)) for name, args in planted.items()}
     ok = control_ok and all(failed.values())
-    return [Result("T-D6c", "D6c passes on the clean data and fails on a paste key with the setting off, none with it on, an unflagged copy, a copy in the history and a missing control",
+    return [Result("T-D6c", "D6c passes on the clean data and fails on a paste key with the setting off, a missing paste, select all or clear all key with it on, toolbar keys in a password field, an expand key that opens them, an unflagged copy, a copy in the history and a missing control",
                    PASS if ok else FAIL, "control: %s; failed: %s" % ("clean" if control_ok else "problems", ", ".join("%s=%s" % kv for kv in failed.items())))]
 
 
@@ -328,12 +347,18 @@ def secure_suggestion_checks():
     """D6d detects a password copy offered as a clipboard suggestion (as text or as stars) and a missing control or copy."""
     import device_checks as dc
     c, n = dc.CANARIES["clip_secure_suggest"], dc.CANARIES["clip_suggest"]
-    good = dict(control_chip=n, copied=c, sensitive=True, chip_after=None, strip_after=["Clipboard", "Paste"], canary=c, control_canary=n)
+    good = dict(control_chip=n, copied=c, sensitive=True, chip_next=None, strip_next=["More keys", "Paste"], chip_after=None, strip_after=["More keys", "Paste"], canary=c, control_canary=n)
     planted = {
-        "password copy offered as a chip": dict(good, chip_after="*" * len(c)),
-        "password copy offered as text": dict(good, chip_after=c),
-        "stars on the strip": dict(good, strip_after=["*" * len(c)]),
-        "the copy itself on the strip": dict(good, strip_after=[c]),
+        "password copy offered as a chip in the next field": dict(good, chip_next="*" * len(c)),
+        "password copy offered as text in the next field": dict(good, chip_next=c),
+        "stars on the strip of the next field": dict(good, strip_next=["*" * len(c)]),
+        "the copy itself on the strip of the next field": dict(good, strip_next=[c]),
+        "password copy offered as a chip in the later field": dict(good, chip_after="*" * len(c)),
+        "password copy offered as text in the later field": dict(good, chip_after=c),
+        "stars on the strip of the later field": dict(good, strip_after=["*" * len(c)]),
+        "the copy itself on the strip of the later field": dict(good, strip_after=[c]),
+        "no keyboard strip in the next field": dict(good, strip_next=["Paste"]),
+        "no keyboard strip in the later field": dict(good, strip_after=[]),
         "no control chip": dict(good, control_chip=None),
         "control chip of another clip": dict(good, control_chip="other"),
         "copy not on the clipboard": dict(good, copied="other"),
@@ -342,8 +367,97 @@ def secure_suggestion_checks():
     control_ok = not dc.secure_suggestion_problems(**good)
     failed = {name: bool(dc.secure_suggestion_problems(**args)) for name, args in planted.items()}
     ok = control_ok and all(failed.values())
-    return [Result("T-D6d", "D6d passes on the clean data and fails on a password copy offered as a chip, as text or stars on the strip, a missing control and a missing or unflagged copy",
+    return [Result("T-D6d", "D6d passes on the clean data and fails on a password copy offered as a chip, as text or stars on the strip, a keyboard that was not on the screen in a field, a missing control and a missing or unflagged copy",
                    PASS if ok else FAIL, "control: %s; failed: %s" % ("clean" if control_ok else "problems", ", ".join("%s=%s" % kv for kv in failed.items())))]
+
+
+# the keyboard's own section of dumpsys input_method (reference phone, Android 12) with the mark the helper sets on the field the audit opened
+IME_SECTION = """Input method service state for helium314.keyboard.latin.LatinIME@32c0897:
+  mViewsCreated=true
+  mDecorViewVisible=true mDecorViewWasVisible=true mWindowVisible=true mInShowWindow=false
+  mInputBinding=InputBinding{android.os.BinderProxy@78c0b00 / uid 10963 / pid 17338}
+  mInputStarted=true mInputViewStarted=true mCandidatesViewStarted=false
+  mInputEditorInfo:
+    inputType=0x1 imeOptions=0xc000005 privateImeOptions=taen.audit.field=normal.2
+    hintText=normal label=null
+    packageName=taen.audit.helper autofillId=1073741824 fieldId=-1 fieldName=null
+  mShowInputRequested=true mLastShowInputRequested=true mShowInputFlags=0x0
+"""
+
+
+def binding_checks():
+    """The binding proof behind every negative reading of D6b-D6f, D7 and D7o (device_checks.binding_proof) accepts the keyboard's state for the field the audit
+    opened last and refuses the state left by the field before, a keyboard whose input or view has not started or whose window is hidden, another keyboard and
+    another app."""
+    import device_checks as dc
+
+    def proof(mark="normal.2", **change):
+        text = IME_SECTION
+        for old, new in change.items():
+            text = text.replace(old, new)
+        return dc.binding_proof(dc.ime_input_state(text), "taen.audit.helper", mark)
+    planted = {
+        "the field before (its mark)": proof(mark="normal.3"),
+        "input not started": proof(**{"mInputStarted=true": "mInputStarted=false"}),
+        "input view not started": proof(**{"mInputViewStarted=true": "mInputViewStarted=false"}),
+        "window hidden": proof(**{"mDecorViewVisible=true": "mDecorViewVisible=false"}),
+        "another keyboard": proof(**{"helium314.keyboard.latin.LatinIME@": "com.android.inputmethod.latin.LatinIME@"}),
+        "another app": proof(**{"packageName=taen.audit.helper": "packageName=other.app"}),
+        "a field without a mark": proof(**{"privateImeOptions=taen.audit.field=normal.2": "privateImeOptions=null"}),
+    }
+    control = proof()
+    refused = {name: p is None for name, p in planted.items()}
+    ok = bool(control) and all(refused.values())
+    return [Result("T-bind", "The binding proof of D6b-D6f, D7 and D7o accepts the field the audit opened last and refuses the field before, an unstarted input or view, a hidden window, another keyboard or app",
+                   PASS if ok else FAIL, "control: %s; refused: %s" % ("accepted" if control else "REFUSED", ", ".join("%s=%s" % kv for kv in refused.items())))]
+
+
+def input_start_checks():
+    """D6f's proof that the keyboard started its input in the first field before the second opened (device_checks.input_start_proof) accepts the first field's own
+    line above the second field's line and refuses a line of another field, a call logged after the second field opened, another keyboard and a log without the
+    second field's line."""
+    import device_checks as dc
+    ime, first, second = "io.github.nazandrake.taen/helium314.keyboard.latin.LatinIME", "password.10.4", "normal.11.5"
+    opened = "I AuditHelper: field opened " + second
+    call = "I AuditHelper: keyboard call getSelectedText in field %s by %s"
+    planted = {
+        "a line of the field before (its mark)": [call % ("normal.9.3", ime), opened],
+        "the call after the second field opened": [opened, call % (first, ime)],
+        "another keyboard": [call % (first, "com.android.inputmethod.latin/.LatinIME"), opened],
+        "no line of the second field": [call % (first, ime)],
+    }
+    control = dc.input_start_proof([call % (first, ime), opened], first, ime, second)
+    refused = {name: dc.input_start_proof(lines, first, ime, second) is None for name, lines in planted.items()}
+    ok = bool(control) and all(refused.values())
+    return [Result("T-start", "The proof that D6f's first field had the keyboard before the second opened accepts that field's own line above the second's and refuses another field's line, a later call, another keyboard and a missing second line",
+                   PASS if ok else FAIL, "control: %s; refused: %s" % ("accepted" if control else "REFUSED", ", ".join("%s=%s" % kv for kv in refused.items())))]
+
+
+def order_checks():
+    """The one order of the checks with a binding proof (device_checks.bound_verdict): leak evidence FAILs even with a proof missing, a missing proof otherwise
+    makes a GAP (also of an unproven control), any other problem FAILs, nothing is a PASS; and only the accepted GAPs (model.gap_accepted) let a release pass."""
+    import device_checks as dc
+    import model
+    leak, plain, missing = dc.Leak("a password copy in the history"), "the control copy is not in the history", ["field of x: no proof"]
+    cases = {  # name: (problems, missing, the status it must give)
+        "leak with a proof missing": ([leak, plain], missing, FAIL),
+        "leak, every proof there": ([leak], [], FAIL),
+        "control failed, every proof there": ([plain], [], FAIL),
+        "control failed, a proof missing": ([plain], missing, model.GAP),
+        "nothing seen, a proof missing": ([], missing, model.GAP),
+    }
+    got = {name: dc.bound_verdict("T", "t", p, m, "ok").status for name, (p, m, _) in cases.items()}
+    right = {name: got[name] == want for name, (_, _, want) in cases.items()}
+    control = dc.bound_verdict("T", "t", [], [], "ok").status == PASS
+    gate = {"a privacy row GAP blocks": not model.gap_accepted("D6e", "not proven (1): field of x: no proof"),
+            "an accepted id with another reason blocks": not model.gap_accepted("V0", "no sample directory"),
+            "the accepted voice GAP passes": model.gap_accepted("V0", "no model directory (set TAEN_VOICE_MODEL_DIR)"),
+            "a network GAP without the static proof blocks": not model.gap_accepted("T-D1", model.NEEDS_USB),
+            "a network GAP with the static proof passes": model.gap_accepted("T-D1", model.NEEDS_USB, network_proof=True)}
+    ok = control and all(right.values()) and all(gate.values())
+    return [Result("T-order", "A check with a binding proof FAILs on leak evidence even with a proof missing, is a GAP for a missing proof otherwise, and only the accepted GAPs pass the release gate",
+                   PASS if ok else FAIL, "control: %s; order: %s; gate: %s" % ("PASS" if control else "NOT PASS", ", ".join("%s=%s" % kv for kv in right.items()),
+                                                                               ", ".join("%s=%s" % kv for kv in gate.items())))]
 
 
 def clipboard_race_checks():
@@ -439,7 +553,7 @@ def model_checks():
 
 
 def list_checks():
-    out = native_allowance_checks() + native_loading_checks() + model_checks() + secure_clipboard_checks() + secure_suggestion_checks() + clipboard_race_checks() + clipboard_move_on_checks()
+    out = native_allowance_checks() + native_loading_checks() + model_checks() + secure_clipboard_checks() + secure_suggestion_checks() + binding_checks() + input_start_checks() + order_checks() + clipboard_race_checks() + clipboard_move_on_checks()
     deps = ["com.google.firebase:firebase-analytics:21.0.0", "org.example:no-licence:1.0", "org.example:gpl-lib:1.0", "org.apache:fine:1.0"]
     lic = {"com.google.firebase:firebase-analytics": "Apache 2.0", "org.example:gpl-lib": "Proprietary EULA", "org.apache:fine": "Apache License, Version 2.0"}
     r = sc.check_dependencies(deps, lic)
