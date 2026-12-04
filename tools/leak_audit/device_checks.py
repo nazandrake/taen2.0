@@ -203,6 +203,25 @@ def binding_proof(state, package, mark):
     return "keyboard input and view started in %s field %s (inputType 0x%x), window shown" % (package, mark, state["input_type"] or 0)
 
 
+FIELD_OPENED = re.compile(r"AuditHelper: field opened (\S+)\s*$")  # the helper's line when a marked field's activity is created (FieldActivity)
+KEYBOARD_CALL = re.compile(r"AuditHelper: keyboard call (\w+) in field (\S+) by (\S+)\s*$")  # the keyboard's first call into a traced field's connection
+
+
+def input_start_proof(lines, mark, ime, next_mark):
+    """D6f's first field: the keyboard started its input in the field with `mark` before the field with `next_mark` opened. `lines` are the helper's log; the
+    proof is the traced field's own line (FieldActivity.KeyboardTrace: only the input method reads through a field's connection, and only through the one of the
+    field it started in) carrying this field's mark and the input method `ime`, above the next field's "field opened" line. A mark is new for every field, so a
+    line of an earlier field never matches; a call logged after the next field opened is no proof that it came within the window. Returns the proof line, or None."""
+    opened = [i for i, line in enumerate(lines) if FIELD_OPENED.search(line) and FIELD_OPENED.search(line).group(1) == next_mark]
+    if not opened:  # the next field's line is not in the log: no order can be read
+        return None
+    for line in lines[:opened[0]]:
+        call = KEYBOARD_CALL.search(line)
+        if call and call.group(2) == mark and call.group(3) == ime:
+            return "keyboard %s started its input in the field %s (its first call, %s) before the field %s opened" % (ime, mark, call.group(1), next_mark)
+    return None
+
+
 def clipboard_race_problems(history, history_shown, password_canaries, control_canaries):
     """D6e: copies that land before the keyboard has started its input in the field they were made in. The history was on screen (history_shown), holds every
     control copy (made in a normal field at the same moments: the positive control) and none of the copies made in a password field."""

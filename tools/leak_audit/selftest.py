@@ -386,7 +386,7 @@ IME_SECTION = """Input method service state for helium314.keyboard.latin.LatinIM
 
 
 def binding_checks():
-    """The binding proof behind every negative reading of D6c, D6d, D7 and D7o (device_checks.binding_proof) accepts the keyboard's state for the field the audit
+    """The binding proof behind every negative reading of D6b-D6f, D7 and D7o (device_checks.binding_proof) accepts the keyboard's state for the field the audit
     opened last and refuses the state left by the field before, a keyboard whose input or view has not started or whose window is hidden, another keyboard and
     another app."""
     import device_checks as dc
@@ -408,7 +408,28 @@ def binding_checks():
     control = proof()
     refused = {name: p is None for name, p in planted.items()}
     ok = bool(control) and all(refused.values())
-    return [Result("T-bind", "The binding proof of D6c, D6d, D7 and D7o accepts the field the audit opened last and refuses the field before, an unstarted input or view, a hidden window, another keyboard or app",
+    return [Result("T-bind", "The binding proof of D6b-D6f, D7 and D7o accepts the field the audit opened last and refuses the field before, an unstarted input or view, a hidden window, another keyboard or app",
+                   PASS if ok else FAIL, "control: %s; refused: %s" % ("accepted" if control else "REFUSED", ", ".join("%s=%s" % kv for kv in refused.items())))]
+
+
+def input_start_checks():
+    """D6f's proof that the keyboard started its input in the first field before the second opened (device_checks.input_start_proof) accepts the first field's own
+    line above the second field's line and refuses a line of another field, a call logged after the second field opened, another keyboard and a log without the
+    second field's line."""
+    import device_checks as dc
+    ime, first, second = "io.github.nazandrake.taen/helium314.keyboard.latin.LatinIME", "password.10.4", "normal.11.5"
+    opened = "I AuditHelper: field opened " + second
+    call = "I AuditHelper: keyboard call getSelectedText in field %s by %s"
+    planted = {
+        "a line of the field before (its mark)": [call % ("normal.9.3", ime), opened],
+        "the call after the second field opened": [opened, call % (first, ime)],
+        "another keyboard": [call % (first, "com.android.inputmethod.latin/.LatinIME"), opened],
+        "no line of the second field": [call % (first, ime)],
+    }
+    control = dc.input_start_proof([call % (first, ime), opened], first, ime, second)
+    refused = {name: dc.input_start_proof(lines, first, ime, second) is None for name, lines in planted.items()}
+    ok = bool(control) and all(refused.values())
+    return [Result("T-start", "The proof that D6f's first field had the keyboard before the second opened accepts that field's own line above the second's and refuses another field's line, a later call, another keyboard and a missing second line",
                    PASS if ok else FAIL, "control: %s; refused: %s" % ("accepted" if control else "REFUSED", ", ".join("%s=%s" % kv for kv in refused.items())))]
 
 
@@ -505,7 +526,7 @@ def model_checks():
 
 
 def list_checks():
-    out = native_allowance_checks() + native_loading_checks() + model_checks() + secure_clipboard_checks() + secure_suggestion_checks() + binding_checks() + clipboard_race_checks() + clipboard_move_on_checks()
+    out = native_allowance_checks() + native_loading_checks() + model_checks() + secure_clipboard_checks() + secure_suggestion_checks() + binding_checks() + input_start_checks() + clipboard_race_checks() + clipboard_move_on_checks()
     deps = ["com.google.firebase:firebase-analytics:21.0.0", "org.example:no-licence:1.0", "org.example:gpl-lib:1.0", "org.apache:fine:1.0"]
     lic = {"com.google.firebase:firebase-analytics": "Apache 2.0", "org.example:gpl-lib": "Proprietary EULA", "org.apache:fine": "Apache License, Version 2.0"}
     r = sc.check_dependencies(deps, lic)

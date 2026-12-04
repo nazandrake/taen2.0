@@ -14,15 +14,19 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.PersistableBundle;
+import android.provider.Settings;
 import android.text.InputType;
 import android.util.Log;
 import android.view.Gravity;
 import android.view.View;
 import android.view.WindowManager;
 import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.ExtractedText;
+import android.view.inputmethod.ExtractedTextRequest;
 import android.view.inputmethod.InputConnection;
 import android.view.inputmethod.InputConnectionWrapper;
 import android.view.inputmethod.InputContentInfo;
+import android.view.inputmethod.SurroundingText;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -39,6 +43,11 @@ import android.widget.TextView;
  * focus=visiblepassword, focus=webpassword: the other two password variations of a text field (the four password variations are textPassword, textVisiblePassword, textWebPassword, numberPassword)
  * --es nonce MARK                      the focused field's privateImeOptions become "taen.audit.field=MARK": the audit passes a new mark for every field it opens, and
  *                                       the keyboard's own state in dumpsys input_method then shows that it has started its input in THIS field, not the one before
+ *                                       (the helper also logs "field opened MARK" when the activity is created)
+ * --ez trace true                      the first call of the keyboard into the marked field's connection (it reads the text around the cursor when it starts its input
+ *                                       there) is logged once: "keyboard call METHOD in field MARK by IME" (IME: the default input method at that moment). The
+ *                                       line is the field's own, written when the keyboard starts in it, so its place in the log before the next field's "field opened"
+ *                                       line shows the keyboard started in this field before that one opened (device_checks.input_start_proof)
  * --ez read true                      reads the primary clip while in front and logs it, and whether it is flagged sensitive (what another app can read)
  * --ez keyboard false                  no focus and no keyboard: a plain white screen (the control for the screenshot and recording checks)
  * --ez overlay true                     draws a small touchable overlay over a corner of the keyboard (tapjacking)
@@ -48,9 +57,11 @@ public class FieldActivity extends Activity {
     static final String FIELD_MARK = "taen.audit.field=";  // the same prefix as device_checks.FIELD_MARK (test_field_binding compares them)
     private View overlay;
     private BroadcastReceiver copyReceiver;
+    private boolean trace;
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
+        trace = getIntent().getBooleanExtra("trace", false);
         getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE | WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN);
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -98,7 +109,10 @@ public class FieldActivity extends Activity {
         String focus = getIntent().getStringExtra("focus");
         EditText target = "number".equals(focus) ? number : "numberpassword".equals(focus) ? numberPassword : "visiblepassword".equals(focus) ? visiblePassword : "webpassword".equals(focus) ? webPassword : "image".equals(focus) ? image :"password".equals(focus) ? password : "nolearn".equals(focus) ? nolearn : "autocorrect".equals(focus) ? autocorrect : "multiline".equals(focus) ? multiline : normal;
         String mark = getIntent().getStringExtra("nonce");
-        if (mark != null) target.setPrivateImeOptions(FIELD_MARK + mark);  // the keyboard's own dump shows it (device_checks.binding_proof)
+        if (mark != null) {
+            target.setPrivateImeOptions(FIELD_MARK + mark);  // the keyboard's own dump shows it (device_checks.binding_proof)
+            Log.i("AuditHelper", "field opened " + mark);
+        }
         if (getIntent().getBooleanExtra("keyboard", true)) {
             target.requestFocus();
         } else {
@@ -154,13 +168,45 @@ public class FieldActivity extends Activity {
     }
 
     private EditText field(String name, int inputType, int imeFlags) {
-        EditText e = new EditText(this);
+        EditText e = !trace ? new EditText(this) : new EditText(this) {
+            @Override public InputConnection onCreateInputConnection(EditorInfo info) {
+                InputConnection ic = super.onCreateInputConnection(info);
+                String own = info.privateImeOptions;
+                return ic == null || own == null || !own.startsWith(FIELD_MARK) ? ic : new KeyboardTrace(ic, own.substring(FIELD_MARK.length()));
+            }
+        };
         e.setContentDescription("field_" + name);
         e.setHint(name);
         e.setInputType(inputType);
         if (imeFlags != 0) e.setImeOptions(imeFlags);
         e.setSingleLine(true);
         return e;
+    }
+
+    /** The connection of a marked field (--ez trace true): logs the keyboard's first read through it, once. Only the input method calls these methods on a
+     *  field's connection, and only on the connection of the field it has started its input in. */
+    private final class KeyboardTrace extends InputConnectionWrapper {
+        private final String mark;
+        private boolean logged;
+
+        KeyboardTrace(InputConnection target, String mark) {
+            super(target, false);
+            this.mark = mark;
+        }
+
+        private void seen(String method) {
+            if (logged) return;
+            logged = true;
+            Log.i("AuditHelper", "keyboard call " + method + " in field " + mark + " by " + Settings.Secure.getString(getContentResolver(), Settings.Secure.DEFAULT_INPUT_METHOD));
+        }
+
+        @Override public CharSequence getTextBeforeCursor(int n, int flags) { seen("getTextBeforeCursor"); return super.getTextBeforeCursor(n, flags); }
+        @Override public CharSequence getTextAfterCursor(int n, int flags) { seen("getTextAfterCursor"); return super.getTextAfterCursor(n, flags); }
+        @Override public CharSequence getSelectedText(int flags) { seen("getSelectedText"); return super.getSelectedText(flags); }
+        @Override public SurroundingText getSurroundingText(int before, int after, int flags) { seen("getSurroundingText"); return super.getSurroundingText(before, after, flags); }
+        @Override public int getCursorCapsMode(int reqModes) { seen("getCursorCapsMode"); return super.getCursorCapsMode(reqModes); }
+        @Override public ExtractedText getExtractedText(ExtractedTextRequest request, int flags) { seen("getExtractedText"); return super.getExtractedText(request, flags); }
+        @Override public boolean requestCursorUpdates(int cursorUpdateMode) { seen("requestCursorUpdates"); return super.requestCursorUpdates(cursorUpdateMode); }
     }
 
     @Override public void onWindowFocusChanged(boolean hasFocus) {

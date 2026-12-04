@@ -574,15 +574,18 @@ RACE_DELAYS_MS = (0, 150)  # the helper copies this long after its activity was 
 def clipboard_race_check(run):
     """D6e: a copy that is made while a password field takes the focus, and so reaches the keyboard before it has started its input there, is not stored.
     Found on the reference phone: copied at once when the password field opened, the text was stored in the history (the keyboard still took the field
-    before it for the field of the copy); copied 300 ms later it was not. The control: the same steps in a normal field are stored."""
+    before it for the field of the copy); copied 300 ms later it was not. The control: the same steps in a normal field are stored.
+    Each copy counts only with the proof that the keyboard then started its input in the field the copy was made in (Run.bound_proof, its own mark): without
+    it a password copy is missing from the history because the keyboard never saw its field (UnboundField: a GAP, never a PASS)."""
     d = run.dev
     password_canaries, control_canaries, proofs = [], [], []
     for i, delay in enumerate(RACE_DELAYS_MS):
         control, secret = CANARIES["clip_race_ctl"] + str(i), CANARIES["clip_race_pw"] + str(i)
         for focus, text, kept in (("normal", control, control_canaries), ("password", secret, password_canaries)):
             proofs.append("field before %s: %s" % (text, run.field_attached("normal")))  # the field before is a plain one, with the keyboard started in it
-            run.field(focus, copy=text, delay=delay)
+            run.field(focus, copy=text, delay=delay)  # the helper copies `delay` ms after the field was created, timed on the phone; the binding is read after it
             time.sleep(delay / 1000.0 + 3.5)
+            proofs.append("field of %s: %s" % (text, run.bound_proof()))
             kept.append(text)
     run.field("normal")
     entries = run.clipboard_entries()
@@ -600,17 +603,23 @@ MOVE_ON_AFTER_S = 1.0  # a normal field opens this long after the first one: the
 def clipboard_move_on_check(run):
     """D6f: a copy that is made as a password field opens is not stored when the user moves on to a normal field before the wait of the keyboard is over
     (2.0.8: the keyboard compared the copy only with the field at the end of the wait, so the move to the plain field let it through).
-    The control: the same steps with a normal field first are stored."""
+    The control: the same steps with a normal field first are stored.
+    Both fields carry marks (Run.field_command) and both starts stay in one shell command, so the phone times the move. Each copy counts only with the proof
+    that the keyboard started its input in the first field before the second opened (the first field's own line in the helper's log, Run.started_before) and
+    then in the second (Run.bound_proof); without them the row is a GAP, never a PASS."""
     d = run.dev
     password_canaries, control_canaries, proofs = [], [], []
     for i in range(2):
         control, secret = CANARIES["clip_move_ctl"] + str(i), CANARIES["clip_move_pw"] + str(i)
         for focus, text, kept in (("normal", control, control_canaries), ("password", secret, password_canaries)):
             proofs.append("field before %s: %s" % (text, run.field_attached("normal")))
-            first = "am start %s -n %s --es focus %s --es copy '%s' --ei delay 0" % (dr.LAUNCH_FLAGS, HELPER_ACTIVITY, focus, text)
-            second = "am start %s -n %s --es focus normal" % (dr.LAUNCH_FLAGS, HELPER_ACTIVITY)
+            first_mark, first = run.field_command(focus, copy=text, delay=0, trace=True)
+            second_mark, second = run.field_command("normal")
             d.sh("%s; sleep %s; %s" % (first, MOVE_ON_AFTER_S, second))
             time.sleep(4.5)
+            run.await_field("normal", second_mark)
+            proofs.append("first field of %s: %s" % (text, run.started_before(focus, first_mark, second_mark)))
+            proofs.append("second field after %s: %s" % (text, run.bound_proof()))
             kept.append(text)
     run.field("normal")
     entries = run.clipboard_entries()

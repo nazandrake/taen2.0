@@ -130,17 +130,37 @@ class Run:
         for this one. `normalize=False` (not an extra of the helper) leaves the keyboard as it is: normalize_keyboard taps (the arrow of the toolbar, Close of
         the clipboard view), and a tap under the helper's overlay is a covered touch that makes the keyboard warn, which starts its 10 s wait for the next one."""
         normalize = extras.pop("normalize", True)
-        d = self.dev
-        mark = "%s.%d.%d" % (focus, time.time_ns() // 1000, next(FIELD_MARKS))
-        d.sh("am start %s -n %s --es focus %s --es nonce %s%s" % (LAUNCH_FLAGS, HELPER_ACTIVITY, focus, mark, "".join(
-            (" --ez %s %s" % (k, str(v).lower())) if isinstance(v, bool) else (" --ei %s %d" % (k, v)) if isinstance(v, int) else (" --es %s '%s'" % (k, v)) for k, v in extras.items())))
+        mark, command = self.field_command(focus, **extras)
+        self.dev.sh(command)
         time.sleep(2.5)
         self.binding = None
         if extras.get("keyboard", True) is not False:
-            self.binding = self.await_binding(focus, mark)
+            self.await_field(focus, mark)
             time.sleep(0.8)
             if normalize:
                 self.normalize_keyboard()
+
+    @staticmethod
+    def field_command(focus, **extras):
+        """(mark, the `am start` of the helper's `focus` field with that new mark). field() runs it; D6f runs two of them in one shell command, so that the
+        phone itself times the second start (the marks change nothing of that timing)."""
+        mark = "%s.%d.%d" % (focus, time.time_ns() // 1000, next(FIELD_MARKS))
+        return mark, "am start %s -n %s --es focus %s --es nonce %s%s" % (LAUNCH_FLAGS, HELPER_ACTIVITY, focus, mark, "".join(
+            (" --ez %s %s" % (k, str(v).lower())) if isinstance(v, bool) else (" --ei %s %d" % (k, v)) if isinstance(v, int) else (" --es %s '%s'" % (k, v)) for k, v in extras.items()))
+
+    def await_field(self, focus, mark):
+        """Waits (bounded) for the keyboard to bind to the field opened with `mark` (field_command) and makes it the field of bound_proof and bound_nodes."""
+        self.binding = self.await_binding(focus, mark)
+
+    def started_before(self, focus, mark, next_mark):
+        """The proof that the keyboard started its input in the traced field with `mark` (opened with trace=True) before the field with `next_mark` opened:
+        the field's own line in the helper's log (device_checks.input_start_proof), by this build's keyboard. Raises UnboundField otherwise (a GAP, never a PASS)."""
+        lines = self.dev.adb("logcat", "-d", "-s", "AuditHelper:I").stdout.decode(errors="replace").splitlines()
+        proof = dc.input_start_proof(lines, mark, "%s/%s" % (self.pkg, dc.KEYBOARD_SERVICE), next_mark)
+        if not proof:
+            raise UnboundField("no proof that the keyboard started its input in the %s field %s before the next field %s opened (helper log: %s)" % (
+                focus, mark, next_mark, [l[-120:] for l in lines if mark in l or next_mark in l][:4]))
+        return proof
 
     def ime_state(self):
         return dc.ime_input_state(self.dev.sh("dumpsys input_method", timeout=30))

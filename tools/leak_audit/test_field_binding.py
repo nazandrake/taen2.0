@@ -23,6 +23,7 @@ PASSWORDS = ("password", "numberpassword", "visiblepassword", "webpassword")
 KEYS = ("More keys", "Copy", "Paste", "Select all", "Clear all text", "Clipboard", "Emoji", "Undo")
 SUGGEST = dc.CANARIES["clip_suggest"]
 SECURE_SUGGEST = dc.CANARIES["clip_secure_suggest"]
+IME = PKG + "/helium314.keyboard.latin.LatinIME"  # the default input method as the helper reads it (Settings.Secure, reference phone)
 
 
 def node(desc="", text="", cls="ImageButton", rid="", x=0):
@@ -50,12 +51,17 @@ class Phone:
         self.log = []
         self.events = []
         self.history_shown = False
+        self.copies = []  # (text, field) of every copy the helper made as its field opened
+        self.trace_late = False  # the keyboard's first call into a traced field is logged only after the next field opened
+        self.late_calls = []
 
     # ---- adb
     def sh(self, cmd, timeout=120):
         self.events.append(("sh", cmd))
         if cmd.startswith("am start") and dr.HELPER in cmd:
-            self.open(cmd)
+            for part in cmd.split("; "):  # D6f: both starts in one shell command, `sleep` between them on the phone
+                if part.startswith("am start"):
+                    self.open(part)
         elif cmd.startswith("dumpsys input_method"):
             return self.dump()
         elif cmd.startswith("pidof"):
@@ -69,10 +75,16 @@ class Phone:
 
     def open(self, cmd):
         mark = re.search(r"--es nonce '?([\w.:-]+)", cmd)
-        field = {"focus": re.search(r"--es focus (\S+)", cmd).group(1), "mark": mark.group(1) if mark else None, "text": ""}
+        field = {"focus": re.search(r"--es focus (\S+)", cmd).group(1), "mark": mark.group(1) if mark else None, "text": "", "traced": "--ez trace true" in cmd}
+        if field["mark"]:
+            self.log.append("I AuditHelper: field opened %s" % field["mark"])
+        self.log += self.late_calls
+        self.late_calls = []
         copy = re.search(r"--es copy '([^']*)'", cmd)
+        field["copy"] = copy.group(1) if copy else None
         if copy:
             self.clip, self.sensitive = copy.group(1), "--ez sensitive true" in cmd
+            self.copies.append((copy.group(1), field))
         if "--ez read true" in cmd:  # the helper reads the primary clip when it comes to the front, whatever the keyboard does
             self.log += ["I AuditHelper: primary clip read: text=%s" % self.clip, "I AuditHelper: primary clip sensitive: %s" % str(self.sensitive).lower()]
         n = len(self.opened)
@@ -82,14 +94,30 @@ class Phone:
             if self.late:
                 self.pending = [field, self.late]
             else:
-                self.bound = field
+                self.bind(field)
+
+    def bind(self, field):
+        """The keyboard starts its input in `field`: a traced field logs the keyboard's first call into its connection."""
+        self.bound = field
+        field["seen"] = True
+        if field["traced"]:
+            line = "I AuditHelper: keyboard call getSelectedText in field %s by %s" % (field["mark"], IME)
+            if self.trace_late:
+                self.late_calls.append(line)
+            else:
+                self.log.append(line)
+
+    def history(self):
+        """The keyboard's history: a copy is stored when the keyboard started in the field it was made in, unless that is a password field (or it leaks)."""
+        return ["x " + text for text, field in self.copies if field.get("seen") and (field["focus"] not in PASSWORDS or self.leak)]
 
     def dump(self):
         self.dumps += 1
         if self.pending:
             self.pending[1] -= 1
             if self.pending[1] <= 0:
-                self.bound, self.pending = self.pending[0], None
+                self.bind(self.pending[0])
+                self.pending = None
         f = self.bound
         if f is None:
             return "Current Input Method Manager state:\n  mCurMethodId=null\n"
@@ -263,7 +291,7 @@ class BindingProof(unittest.TestCase):
             java = f.read()
         self.assertIn('static final String FIELD_MARK = "%s";' % dc.FIELD_MARK, java)
         self.assertIn('String mark = getIntent().getStringExtra("nonce");', java)
-        self.assertIn("if (mark != null) target.setPrivateImeOptions(FIELD_MARK + mark);", java)
+        self.assertIn("if (mark != null) {\n            target.setPrivateImeOptions(FIELD_MARK + mark);", java)
         self.assertLess(java.index("target.setPrivateImeOptions"), java.index("target.requestFocus()"))  # before the field takes the focus (the keyboard starts there)
 
 
@@ -491,6 +519,199 @@ class A11yAndOverlay(NoWaits):
         proof = "keyboard input and view started in taen.audit.helper field %s (inputType 0x1), window shown; still bound after the reading"
         self.assertIn("binding of the second field: " + proof % phone.opened[2]["mark"], rows["D7"].details)
         self.assertIn("binding of the control field: " + proof % phone.opened[5]["mark"], rows["D7o"].details)
+
+
+class CopyFields(NoWaits):
+    """D6e and D6f: a copy says something about the keyboard only when the keyboard started its input in the field the copy was made in. Without that
+    the password copy is missing from the history because the keyboard never saw its field, and the row would pass without testing the password path."""
+
+    def row(self, phone, ident, check):
+        run = make_run(phone)
+        run.clipboard_entries = lambda: (setattr(phone, "history_shown", True), phone.history())[1]
+        run.close_clipboard = lambda: setattr(phone, "history_shown", False)
+        rows = step(run, ident, lambda: check(run))
+        self.assertEqual(len(rows), 1)
+        return rows[0]
+
+    def d6e(self, phone):
+        return self.row(phone, "D6e", fl.clipboard_race_check)
+
+    def d6f(self, phone):
+        return self.row(phone, "D6f", fl.clipboard_move_on_check)
+
+    def test_d6e_a_password_field_that_never_binds_is_no_pass(self):
+        phone = Phone(binds=lambda n, field: field["focus"] != "password")
+        r = self.d6e(phone)
+        self.assertEqual(r.status, "GAP", r.summary)
+        self.assertIn("no proof that the keyboard bound to the password field just opened", r.summary)
+
+    def test_d6f_a_first_password_field_that_never_binds_is_no_pass(self):
+        phone = Phone(binds=lambda n, field: field["focus"] != "password")
+        r = self.d6f(phone)
+        self.assertEqual(r.status, "GAP", r.summary)
+        self.assertIn("no proof that the keyboard started its input in the password field", r.summary)
+
+    BOUND = "keyboard input and view started in taen.audit.helper field %s (inputType 0x%x), window shown; still bound after the reading"
+    RACE = [dc.CANARIES["clip_race_ctl"] + "0", dc.CANARIES["clip_race_pw"] + "0", dc.CANARIES["clip_race_ctl"] + "1", dc.CANARIES["clip_race_pw"] + "1"]
+    MOVE = [dc.CANARIES["clip_move_ctl"] + "0", dc.CANARIES["clip_move_pw"] + "0", dc.CANARIES["clip_move_ctl"] + "1", dc.CANARIES["clip_move_pw"] + "1"]
+
+    def copy_field(self, phone, text):
+        return next(f for f in phone.opened if f["copy"] == text)
+
+    # ---- D6e
+    def test_d6e_a_control_field_that_never_binds_is_no_pass(self):
+        r = self.d6e(Phone(binds=lambda n, field: field["copy"] != self.RACE[2]))
+        self.assertEqual(r.status, "GAP", r.summary)
+        self.assertIn("no proof that the keyboard bound to the normal field just opened", r.summary)
+
+    def test_d6e_the_keyboard_back_in_the_field_before_is_rejected(self):
+        phone = Phone()
+        run = make_run(phone)
+        real_field = run.field
+
+        def field(focus="normal", **extras):
+            real_field(focus, **extras)
+            if extras.get("copy") == self.RACE[1]:  # proven bound when it opened; then the keyboard is in the field before again, with that field's mark
+                phone.bound = phone.opened[-2]
+        run.field = field
+        run.clipboard_entries = lambda: (setattr(phone, "history_shown", True), phone.history())[1]
+        run.close_clipboard = lambda: setattr(phone, "history_shown", False)
+        r = step(run, "D6e", lambda: fl.clipboard_race_check(run))[0]
+        self.assertEqual(r.status, "GAP", r.summary)
+        self.assertIn("no longer bound to the password field %s" % self.copy_field(phone, self.RACE[1])["mark"], r.summary)
+
+    def test_d6e_bound_and_a_password_copy_stored_fails(self):
+        phone = Phone()
+        phone.leak = True
+        r = self.d6e(phone)
+        self.assertEqual(r.status, "FAIL", r.summary)
+        self.assertIn("is in the history: %s" % self.RACE[1], r.summary)
+
+    def test_d6e_bound_and_not_stored_passes_with_the_proof_of_every_copy_field(self):  # positive control
+        phone = Phone()
+        r = self.d6e(phone)
+        self.assertEqual(r.status, "PASS", r.summary)
+        for text, focus in zip(self.RACE, ("normal", "password", "normal", "password")):
+            f = self.copy_field(phone, text)
+            self.assertEqual(f["focus"], focus)
+            self.assertIn("field of %s: " % text + self.BOUND % (f["mark"], INPUT_TYPES[focus]), r.details)
+        self.assertEqual(phone.history(), ["x " + self.RACE[0], "x " + self.RACE[2]])
+
+    def test_d6e_keeps_the_copy_timing_on_the_phone(self):
+        phone = Phone()
+        self.d6e(phone)
+        copies = [c for k, c in phone.events if k == "sh" and "--es copy" in c]
+        self.assertEqual(len(copies), 4)
+        for cmd, text, delay in zip(copies, self.RACE, (0, 0, 150, 150)):
+            self.assertTrue(cmd.endswith("--es copy '%s' --ei delay %d" % (text, delay)), cmd)
+
+    # ---- D6f
+    def test_d6f_a_second_field_that_never_binds_is_no_pass(self):
+        phone = Phone()
+        phone.binds = lambda n, field: not (n > 0 and phone.opened[n - 1]["traced"])
+        r = self.d6f(phone)
+        self.assertEqual(r.status, "GAP", r.summary)
+        self.assertIn("no proof that the keyboard bound to the normal field just opened", r.summary)
+
+    def test_d6f_a_first_field_started_only_after_the_second_opened_is_no_pass(self):
+        phone = Phone()
+        phone.trace_late = True  # the keyboard's call into the first field is logged after the second field's "field opened": not within the window
+        r = self.d6f(phone)
+        self.assertEqual(r.status, "GAP", r.summary)
+        self.assertIn("no proof that the keyboard started its input in the normal field %s before the next field" % self.copy_field(phone, self.MOVE[0])["mark"], r.summary)
+
+    def test_d6f_bound_and_a_password_copy_stored_fails(self):
+        phone = Phone()
+        phone.leak = True
+        r = self.d6f(phone)
+        self.assertEqual(r.status, "FAIL", r.summary)
+        self.assertIn("is in the history: %s" % self.MOVE[1], r.summary)
+
+    def test_d6f_bound_and_not_stored_passes_with_both_proofs_of_every_copy(self):  # positive control
+        phone = Phone()
+        r = self.d6f(phone)
+        self.assertEqual(r.status, "PASS", r.summary)
+        for text, focus in zip(self.MOVE, ("normal", "password", "normal", "password")):
+            first = self.copy_field(phone, text)
+            second = phone.opened[phone.opened.index(first) + 1]
+            self.assertEqual((first["focus"], first["traced"], second["focus"], second["traced"]), (focus, True, "normal", False))
+            self.assertIn("first field of %s: keyboard %s started its input in the field %s (its first call, getSelectedText) before the field %s opened"
+                          % (text, IME, first["mark"], second["mark"]), r.details)
+            self.assertIn("second field after %s: " % text + self.BOUND % (second["mark"], 0x1), r.details)
+        self.assertEqual(phone.history(), ["x " + self.MOVE[0], "x " + self.MOVE[2]])
+
+    def test_d6f_keeps_the_move_timed_on_the_phone(self):
+        phone = Phone()
+        self.d6f(phone)
+        moves = [c for k, c in phone.events if k == "sh" and "; sleep " in c]
+        self.assertEqual(len(moves), 4)
+        start = "am start -f 0x10008000 -n taen.audit.helper/taen.audit.FieldActivity --es focus "
+        for cmd, text, focus in zip(moves, self.MOVE, ("normal", "password", "normal", "password")):
+            m = re.fullmatch(re.escape(start + focus) + r" --es nonce (\S+) --es copy '%s' --ei delay 0 --ez trace true; sleep 1\.0; " % text
+                             + re.escape(start + "normal") + r" --es nonce (\S+)", cmd)
+            self.assertIsNotNone(m, cmd)
+            self.assertNotEqual(m.group(1), m.group(2))
+        self.assertEqual(fl.MOVE_ON_AFTER_S, 1.0)
+
+
+class InputStartProof(unittest.TestCase):
+    """device_checks.input_start_proof on the helper's log lines as the reference phone wrote them (probe 2026-12-04, logcat threadtime)."""
+
+    IME = "io.github.nazandrake.taen/helium314.keyboard.latin.LatinIME"
+    LOG = ["12-04 14:52:27.246 15803 15803 I AuditHelper: field opened password.1796388748056191.4",
+           "12-04 14:52:27.276 15803 15803 I AuditHelper: clip set, sensitive=false",
+           "12-04 14:52:27.430 15803 15803 I AuditHelper: keyboard call getSelectedText in field password.1796388748056191.4 by io.github.nazandrake.taen/helium314.keyboard.latin.LatinIME",
+           "12-04 14:52:28.300 15803 15803 I AuditHelper: field opened normal.1796388748056197.1004"]
+    FIRST, SECOND = "password.1796388748056191.4", "normal.1796388748056197.1004"
+
+    def test_the_own_line_before_the_next_field_is_the_proof(self):
+        self.assertEqual(dc.input_start_proof(self.LOG, self.FIRST, self.IME, self.SECOND),
+                         "keyboard %s started its input in the field %s (its first call, getSelectedText) before the field %s opened" % (self.IME, self.FIRST, self.SECOND))
+
+    def test_a_line_of_another_field_is_stale(self):
+        self.assertIsNotNone(dc.input_start_proof(self.LOG, self.FIRST, self.IME, self.SECOND))  # positive control
+        self.assertIsNone(dc.input_start_proof(self.LOG, "password.1796388748056191.3", self.IME, self.SECOND))  # the field before's mark
+        self.assertIsNone(dc.input_start_proof(self.LOG, "password.1796388748056191", self.IME, self.SECOND))  # a mark the line only starts with
+        longer = [l.replace(self.FIRST + " by", self.FIRST + "0 by") for l in self.LOG]
+        self.assertIsNone(dc.input_start_proof(longer, self.FIRST, self.IME, self.SECOND))  # a line of a field whose mark only starts like this one
+
+    def test_a_call_after_the_next_field_opened_is_no_proof(self):
+        late = [self.LOG[0], self.LOG[1], self.LOG[3], self.LOG[2]]
+        self.assertIsNone(dc.input_start_proof(late, self.FIRST, self.IME, self.SECOND))
+
+    def test_another_keyboard_is_no_proof(self):
+        other = [l.replace(" by " + self.IME, " by com.android.inputmethod.latin/.LatinIME") for l in self.LOG]
+        self.assertIsNone(dc.input_start_proof(other, self.FIRST, self.IME, self.SECOND))
+
+    def test_without_the_next_fields_line_no_order_is_read(self):
+        self.assertIsNone(dc.input_start_proof(self.LOG[:3], self.FIRST, self.IME, self.SECOND))
+        self.assertIsNone(dc.input_start_proof(self.LOG, self.FIRST, self.IME, "normal.1796388748056197.1005"))
+
+    def test_empty_values_prove_nothing(self):
+        self.assertIsNone(dc.input_start_proof(self.LOG, "", self.IME, self.SECOND))
+        self.assertIsNone(dc.input_start_proof(self.LOG, self.FIRST, "", self.SECOND))
+        self.assertIsNone(dc.input_start_proof(self.LOG, self.FIRST, self.IME, ""))
+        self.assertIsNone(dc.input_start_proof([], self.FIRST, self.IME, self.SECOND))
+        blank = ["I AuditHelper: keyboard call getSelectedText in field  by " + self.IME, "I AuditHelper: keyboard call getSelectedText in field %s by " % self.FIRST, self.LOG[3]]
+        self.assertIsNone(dc.input_start_proof(blank, "", self.IME, self.SECOND))  # a line without a mark proves no field
+        self.assertIsNone(dc.input_start_proof(blank, self.FIRST, "", self.SECOND))  # nor one without the keyboard
+
+    def test_the_helper_writes_the_lines_the_proof_reads(self):
+        with open(os.path.join(HERE, "helper", "taen", "audit", "FieldActivity.java")) as f:
+            java = f.read()
+        self.assertIn('Log.i("AuditHelper", "field opened " + mark);', java)
+        self.assertIn('Log.i("AuditHelper", "keyboard call " + method + " in field " + mark + " by " + Settings.Secure.getString(getContentResolver(), Settings.Secure.DEFAULT_INPUT_METHOD));', java)
+        self.assertIn("new KeyboardTrace(ic, own.substring(FIELD_MARK.length()))", java)
+        self.assertLess(java.index('trace = getIntent().getBooleanExtra("trace", false);'), java.index('field("normal", InputType.TYPE_CLASS_TEXT, 0)'))  # set before the fields are made
+
+    def test_the_selftest_plants_each_refusal(self):
+        import selftest
+        rows = selftest.input_start_checks()
+        self.assertEqual((rows[0].ident, rows[0].status), ("T-start", "PASS"), rows[0].summary)
+        self.assertIn("control: accepted", rows[0].summary)
+        self.assertNotIn("=False", rows[0].summary)
+        with mock.patch.object(dc, "input_start_proof", lambda lines, mark, ime, next_mark: "accepted"):  # a proof that refuses nothing
+            self.assertEqual(selftest.input_start_checks()[0].status, "FAIL")
 
 
 if __name__ == "__main__":
