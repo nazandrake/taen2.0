@@ -21,6 +21,7 @@ import helium314.keyboard.keyboard.internal.keyboard_parser.floris.KeyCode;
 import helium314.keyboard.keyboard.internal.keyboard_parser.floris.PopupSet;
 import helium314.keyboard.latin.common.Constants;
 import helium314.keyboard.latin.common.StringUtils;
+import helium314.keyboard.latin.settings.KeyboardScaleLimits;
 import helium314.keyboard.latin.utils.PopupKeysUtilsKt;
 import helium314.keyboard.latin.utils.ToolbarKey;
 import helium314.keyboard.latin.utils.ToolbarUtilsKt;
@@ -308,7 +309,10 @@ public class Key implements Comparable<Key> {
         // stuff to create
 
         // get the "correct" float gap: may shift keys by one pixel, but results in more uniform gaps between keys
-        final float horizontalGapFloat = isSpacer() ? 0 : (keyParams.mKeyboardParams.mRelativeHorizontalGap * keyParams.mKeyboardParams.mOccupiedWidth);
+        // the gap never takes more than KeyboardScaleLimits.MAX_GAP_SHARE of the key's width, so a narrow key next to a large gap keeps its size
+        final float horizontalGapFloat = isSpacer() ? 0 : Math.min(
+                keyParams.mKeyboardParams.mRelativeHorizontalGap * keyParams.mKeyboardParams.mOccupiedWidth,
+                KeyboardScaleLimits.maxGap(keyParams.mAbsoluteWidth));
         mHorizontalGap = Math.round(horizontalGapFloat);
         mVerticalGap = Math.round(keyParams.mKeyboardParams.mRelativeVerticalGap * keyParams.mKeyboardParams.mOccupiedHeight);
         mWidth = Math.round(keyParams.mAbsoluteWidth - horizontalGapFloat);

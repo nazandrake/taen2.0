@@ -36,6 +36,7 @@ import helium314.keyboard.latin.common.ColorType;
 import helium314.keyboard.latin.common.Colors;
 import helium314.keyboard.latin.common.Constants;
 import helium314.keyboard.latin.common.StringUtilsKt;
+import helium314.keyboard.latin.settings.KeyboardScaleLimits;
 import helium314.keyboard.latin.settings.Settings;
 import helium314.keyboard.latin.suggestions.MoreSuggestions;
 import helium314.keyboard.latin.suggestions.MoreSuggestionsView;
@@ -67,6 +68,7 @@ public class KeyboardView extends View {
     private float mKeyScaleForText;
     protected float mFontSizeMultiplier;
     protected float mHintFontSizeMultiplier;
+    private boolean mFitTextToKey = true;
 
     // The maximum key label width in the proportion to the key width.
     private static final float MAX_LABEL_RATIO = 0.90f;
@@ -194,6 +196,8 @@ public class KeyboardView extends View {
                 ? (Settings.getValues().mEmojiKeyFit ? 1 : Settings.getValues().mFontSizeMultiplierEmoji)
                 : Settings.getValues().mFontSizeMultiplier;
         mHintFontSizeMultiplier = Settings.getValues().mHintFontSizeMultiplier;
+        // emojis are sized by their own setting and by EmojiKeyFit
+        mFitTextToKey = !mKeyboard.mId.getElement().isEmojiLayout();
     }
 
     /**
@@ -384,15 +388,21 @@ public class KeyboardView extends View {
                 : key.getIcon(keyboard.mIconsSet, params.mAnimAlpha);
         float labelX = centerX;
         float labelBaseline = centerY;
+        float labelLettersTop = -1f; // from the top of the key, set when there is a label
         final String label = key.getLabel();
         if (label != null) {
             paint.setTypeface(KeyboardTypeface.resolve(label, key.selectTypeface(params)));
-            paint.setTextSize(key.selectTextSize(params) * mFontSizeMultiplier);
+            float labelTextSize = key.selectTextSize(params) * mFontSizeMultiplier;
+            // the font and height settings can make the text taller than its key, so that letters overlap their neighbours and hints
+            if (mFitTextToKey)
+                labelTextSize = KeyboardScaleLimits.fitLabelSize(labelTextSize, keyWidth, keyHeight, label.codePointCount(0, label.length()) == 1);
+            paint.setTextSize(labelTextSize);
             final float labelCharHeight = TypefaceUtils.getReferenceCharHeight(paint);
             final float labelCharWidth = TypefaceUtils.getReferenceCharWidth(paint);
 
             // Vertical label text alignment.
             labelBaseline = centerY + labelCharHeight / 2.0f;
+            labelLettersTop = centerY - labelCharHeight / 2.0f;
 
             // Horizontal label text alignment
             if (key.isAlignLabelOffCenter() && mShowsHints) {
@@ -455,13 +465,25 @@ public class KeyboardView extends View {
         Drawable hintIcon = (keyboard == null || !mShowsHints || hintLabel != null) ? null
                         : key.getHintIcon(keyboard.mIconsSet, params.mAnimAlpha);
         if (hintLabel != null && mShowsHints) {
-            paint.setTextSize(key.selectHintTextSize(params) * mHintFontSizeMultiplier);
+            float hintTextSize = key.selectHintTextSize(params) * mHintFontSizeMultiplier;
+            if (mFitTextToKey)
+                hintTextSize = KeyboardScaleLimits.fitHintSize(hintTextSize, keyHeight);
+            paint.setTextSize(hintTextSize);
             paint.setColor(key.selectHintTextColor(params));
             paint.setTypeface(KeyboardTypeface.resolve(hintLabel, Typeface.DEFAULT_BOLD));
             blendAlpha(paint, params.mAnimAlpha);
+            final boolean isFunctionalKeyAndRoundedStyle = mColors.getThemeStyle().equals(STYLE_ROUNDED) && key.hasFunctionalBackground();
+            // a hint in the top corner is drawn at its font's ascent plus the theme's adjustment (below); with big font settings that reaches
+            // into the rows of the centered label, so the hint is made small enough to end above the label's letters
+            if (mFitTextToKey && !key.hasHintLabel() && labelLettersTop >= 0f && paint.getTextSize() > 0f) {
+                paint.getFontMetrics(mFontMetrics);
+                final float baselinePerSize = (key.hasShiftedLetterHint() ? -mFontMetrics.top : -paint.ascent()) / paint.getTextSize();
+                final float adjustmentPerSize = isFunctionalKeyAndRoundedStyle ? baselinePerSize * 0.5f
+                        : params.mHintLabelVerticalAdjustment * TypefaceUtils.getReferenceCharHeight(paint) / paint.getTextSize();
+                paint.setTextSize(KeyboardScaleLimits.fitHintAboveLabel(paint.getTextSize(), baselinePerSize + adjustmentPerSize, labelLettersTop, keyHeight));
+            }
             final float labelCharHeight = TypefaceUtils.getReferenceCharHeight(paint);
             final float labelCharWidth = TypefaceUtils.getReferenceCharWidth(paint);
-            final boolean isFunctionalKeyAndRoundedStyle = mColors.getThemeStyle().equals(STYLE_ROUNDED) && key.hasFunctionalBackground();
             final float hintX, hintBaseline;
             if (key.hasHintLabel()) {
                 // The hint label is placed just right of the key label. Used mainly on
