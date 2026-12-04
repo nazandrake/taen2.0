@@ -12,6 +12,8 @@ import helium314.keyboard.keyboard.Keyboard
 import helium314.keyboard.keyboard.KeyboardElement
 import helium314.keyboard.keyboard.KeyboardLayoutSet
 import helium314.keyboard.keyboard.KeyboardTheme
+import helium314.keyboard.keyboard.internal.KeyVisualAttributes
+import helium314.keyboard.latin.R
 import helium314.keyboard.latin.InputAttributes
 import helium314.keyboard.latin.LatinIME
 import helium314.keyboard.latin.RichInputMethodSubtype
@@ -117,6 +119,20 @@ class KeySizeLimitsTest {
         assertEquals(35, built.keyboards.getValue(KeyboardElement.ALPHABET).sortedKeys.count { !it.isSpacer })
     }
 
+    @Test fun oneHandedScaleBeyondItsRangeIsBoundedAndTheKeyboardIsBuilt() = withIme { ime ->
+        // config_one_handed_mode_width is 86 %: the keyboard is 1 - 0.14 * scale of the screen wide, scale 0.5 to 2.5 (hand calculation: 0.93 to 0.65)
+        for ((stored, bounded, width) in listOf(Triple(10f, 2.5f, 0.65f), Triple(-3f, 0.5f, 0.93f), Triple(Float.NaN, 1f, 0.86f))) {
+            val built = build(ime, Locale.ENGLISH) {
+                it.putBoolean(ProfileKeys.oneHandedPortraitKey(), true)
+                it.putFloat(key3(Settings.PREF_ONE_HANDED_SCALE_PREFIX), stored)
+            }
+            assertEquals(width, Settings.getValues().mOneHandedModeScale, 0.001f, "scale stored as $stored")
+            assertTrue(built.width > 0, "keyboard width ${built.width}, scale stored as $stored")
+            assertFine("one-handed $stored", built, strictSize = true)
+            assertEquals(bounded, Settings.readOneHandedModeScale(ime.applicationContext.prefs(), false, false, false))
+        }
+    }
+
     // every slider end and the worst combinations
 
     private fun slider(prefix: String, value: Float, n: Int = 2, split: Boolean = false): (SharedPreferences.Editor) -> Unit = {
@@ -207,6 +223,11 @@ class KeySizeLimitsTest {
         assertEquals(0.5f, KeyboardScaleLimits.limitFont(0.49f, 1f))
         assertEquals(0.5f, KeyboardScaleLimits.limitEmojiFont(0.49f, 1f))
         assertEquals(1.5f, KeyboardScaleLimits.limitEmojiFont(1.51f, 1f))
+        assertEquals(0.5f, KeyboardScaleLimits.limitOneHanded(0.49f, 1f))
+        assertEquals(2.5f, KeyboardScaleLimits.limitOneHanded(2.51f, 1f))
+        assertEquals(2.5f, KeyboardScaleLimits.limitOneHanded(10f, 1f))
+        assertEquals(1.25f, KeyboardScaleLimits.limitOneHanded(1.25f, 1f))
+        assertEquals(1f, KeyboardScaleLimits.limitOneHanded(Float.NaN, 1f))
     }
 
     @Test fun gapLimitsFollowTheKeySize() {
@@ -237,21 +258,96 @@ class KeySizeLimitsTest {
         assertEquals(33f, KeyboardScaleLimits.fitHintSize(33f, 143), 0.001f)
     }
 
-    @Test fun aFittedLetterAndHintNeverShareARowOrLeaveTheKey() {
-        // text size from the keyboard: 0.55 * min(2 * width, height) * sqrt(1 / heightScale) * fontScale (config_key_letter_ratio_lxx),
-        // hint 0.25 * the same * hint font scale (config_key_hint_letter_ratio_lxx); capital letters are 0.72 of the text size high, 0.95 wide
-        val capHeight = 0.72f
-        for (height in listOf(8, 20, 37, 60, 143, 187, 300)) for (width in listOf(9, 25, 42, 60, 90, 150)) for (heightScale in listOf(0.3f, 0.5f, 1f, 1.15f, 1.5f))
-            for (font in listOf(0.5f, 1f, 1.5f)) for (hintFont in listOf(0.5f, 1f, 1.5f)) {
-                val base = minOf(2 * width, height) * Math.sqrt(1.0 / heightScale).toFloat()
-                val letter = KeyboardScaleLimits.fitLabelSize(0.55f * base * font, width, height, true)
-                val hint = KeyboardScaleLimits.fitHintSize(0.25f * base * hintFont, height)
-                val where = "key ${width}x$height heightScale $heightScale font $font hint $hintFont"
-                assertTrue(letter * 0.95f <= width + 0.001f, "letter width $where")
-                assertTrue(letter * capHeight <= 0.6f * 0.72f * height + 0.001f, "letter height $where")
-                // the letter is centered, the hint sits in the top corner: the hint's bottom edge is above the letter's top edge
-                assertTrue(hint * capHeight <= height / 2f - letter * capHeight / 2f, "hint over letter $where")
+    /**
+     * The adjustment of the hint's vertical position (keyHintLabelVerticalAdjustment) that every theme draws with, read from the layout of
+     * each theme style, with and without key borders. The Rounded theme has 15 % of the hint's letter height.
+     */
+    private fun themeHintAdjustments(ime: LatinIME): Map<String, Float> {
+        val result = LinkedHashMap<String, Float>()
+        for (style in KeyboardTheme.STYLES) for (borders in listOf(false, true)) {
+            build(ime, Locale.ENGLISH) {
+                it.putString(Settings.PREF_THEME_STYLE, style)
+                it.putBoolean(Settings.PREF_THEME_KEY_BORDERS, borders)
             }
+            // the same attributes the keyboard view reads (KeyboardView: mainKeyboardViewStyle of the theme, then KeyboardView)
+            val themed = ContextThemeWrapper(ime, KeyboardTheme.getKeyboardTheme(ime).mStyleId)
+            val keyAttr = themed.obtainStyledAttributes(null, R.styleable.Keyboard_Key, R.attr.mainKeyboardViewStyle, R.style.KeyboardView)
+            result["$style, borders $borders"] = KeyVisualAttributes.newInstance(keyAttr)?.mHintLabelVerticalAdjustment ?: 0f
+            keyAttr.recycle()
+        }
+        return result
+    }
+
+    // Roboto (the keyboard's font) in font units of 2048 per em: hhea ascender 1900, capital letters 1456 high. KeyboardView draws a hint in the
+    // top corner with its baseline at -ascent, moved down by the theme's adjustment times the hint's letter height; a letter is centered.
+    private val ascentPerSize = 1900f / 2048f
+    private val capPerSize = 1456f / 2048f
+
+    /** How far below the top of the key the bottom of the hint's capital letters is, per pixel of the hint's text size. */
+    private fun hintBottomPerSize(adjustment: Float, roundedFunctionalKey: Boolean) =
+        if (roundedFunctionalKey) ascentPerSize * 1.5f else ascentPerSize + adjustment * capPerSize
+
+    @Test fun aFittedLetterAndHintNeverShareRowsOrLeaveTheKeyInAnyTheme() = withIme { ime ->
+        val adjustments = themeHintAdjustments(ime)
+        // positive control: the themes are really read, and the Rounded theme is the one with the hint moved down
+        assertEquals(0.15f, adjustments.getValue("Rounded, borders false"), 0.0001f)
+        assertEquals(0.15f, adjustments.getValue("Rounded, borders true"), 0.0001f)
+        assertEquals(0f, adjustments.getValue("Material, borders false"), 0.0001f)
+        // text size from the keyboard: 0.55 * min(2 * width, height) * sqrt(1 / heightScale) * fontScale (config_key_letter_ratio_lxx),
+        // hint 0.25 * the same * hint font scale (config_key_hint_letter_ratio_lxx); a capital letter is 0.95 of the text size wide
+        var checked = 0
+        val cases = adjustments.map { (name, adjustment) -> Triple(name, adjustment, false) } + Triple("Rounded functional key", 0.15f, true)
+        for ((theme, adjustment, functional) in cases)
+            for (height in listOf(8, 20, 37, 60, 143, 187, 300)) for (width in listOf(9, 25, 42, 60, 90, 108, 150)) for (heightScale in listOf(0.3f, 0.5f, 1f, 1.15f, 1.5f))
+                for (font in listOf(0.5f, 1f, 1.5f)) for (hintFont in listOf(0.5f, 1f, 1.5f)) {
+                    val base = minOf(2 * width, height) * Math.sqrt(1.0 / heightScale).toFloat()
+                    val letter = KeyboardScaleLimits.fitLabelSize(0.55f * base * font, width, height, true)
+                    val where = "$theme key ${width}x$height heightScale $heightScale font $font hint $hintFont"
+                    assertTrue(letter * 0.95f <= width + 0.001f, "letter width $where")
+                    assertTrue(letter * capPerSize <= 0.6f * capPerSize * height + 0.001f, "letter height $where")
+                    // the letter is centered, the hint sits in the top corner: the hint's bottom edge is above the letter's top edge
+                    val labelTop = height / 2f - letter * capPerSize / 2f
+                    val hint = KeyboardScaleLimits.fitHintAboveLabel(KeyboardScaleLimits.fitHintSize(0.25f * base * hintFont, height),
+                        hintBottomPerSize(adjustment, functional), labelTop, height)
+                    val hintBottom = hint * hintBottomPerSize(adjustment, functional)
+                    // 3 % of the key's height stay free between them (HINT_CLEARANCE_OF_HEIGHT), so the hint does not even touch the letter
+                    assertTrue(hintBottom <= labelTop - 0.03f * height + 0.001f, "hint bottom $hintBottom not 3 % of $height above letter top $labelTop: $where")
+                    checked++
+                }
+        assertEquals(7 * 7 * 7 * 5 * 3 * 3, checked) // 3 styles with and without borders, the Rounded functional key; sizes, height scales, fonts
+    }
+
+    @Test fun theHintOfTheRoundedThemeEndsAboveTheLetterAtFontAndHint150() {
+        // the case of the Rounded theme at 1080 x 1920 px: key 108 x 143 px (default height scale 1.15), font 150 %, hint font 150 %;
+        // by hand: letter 0.6 * 143 = 85.8 px, its top at 71.5 - 0.7109 * 85.8 / 2 = 41.0 px; the height limit alone leaves the hint 0.3 * 143 = 42.9 px,
+        // whose letters end at 42.9 * (0.9277 + 0.15 * 0.7109) = 44.4 px: 3.4 px inside the letter's rows
+        val letter = KeyboardScaleLimits.fitLabelSize(0.55f * 143f * 1.5f, 108, 143, true)
+        val byHeight = KeyboardScaleLimits.fitHintSize(0.25f * 143f * 1.5f, 143)
+        val labelTop = 143 / 2f - letter * capPerSize / 2f
+        assertEquals(85.8f, letter, 0.01f)
+        assertEquals(42.9f, byHeight, 0.01f)
+        assertEquals(41.0f, labelTop, 0.1f)
+        assertEquals(44.4f, byHeight * hintBottomPerSize(0.15f, false), 0.1f)
+        // fitted: the letters of the hint end 3 % of 143 = 4.3 px above the letter's top, at 36.7 px: the hint is 36.7 / 1.0344 = 35.5 px
+        val fitted = KeyboardScaleLimits.fitHintAboveLabel(byHeight, hintBottomPerSize(0.15f, false), labelTop, 143)
+        assertEquals(35.5f, fitted, 0.1f)
+        assertEquals(labelTop - 4.29f, fitted * hintBottomPerSize(0.15f, false), 0.01f)
+    }
+
+    @Test fun hintSizesOfTheDefaultsAreNotTouchedByTheLabelFit() {
+        // Android 16 default of 2.0.10 (key 143 px high, letter 73 px, hint 33 px), Rounded theme: letter top 71.5 - 0.7109 * 73 / 2 = 45.5 px, hint letters end at
+        // 34.1 px, the limit is 45.5 - 4.3 = 41.2 px
+        val labelTop = 143 / 2f - 73f * capPerSize / 2f
+        assertEquals(45.5f, labelTop, 0.1f)
+        assertEquals(33f, KeyboardScaleLimits.fitHintAboveLabel(33f, hintBottomPerSize(0.15f, false), labelTop, 143), 0.0001f)
+        assertEquals(33f, KeyboardScaleLimits.fitHintAboveLabel(33f, hintBottomPerSize(0f, false), labelTop, 143), 0.0001f)
+        // not a number or no font metrics: no change; a label at the top of the key leaves no room
+        assertEquals(33f, KeyboardScaleLimits.fitHintAboveLabel(33f, 0f, labelTop, 143), 0.0001f)
+        assertEquals(33f, KeyboardScaleLimits.fitHintAboveLabel(33f, 0f, 0f, 143), 0.0001f)
+        assertEquals(0f, KeyboardScaleLimits.fitHintAboveLabel(33f, 1f, -5f, 143), 0.0001f)
+        assertEquals(0f, KeyboardScaleLimits.fitHintAboveLabel(33f, 1f, 4f, 143), 0.0001f)   // below the clearance of 4.29 px
+        // 100 px key, letter top at 30 px: limit 30 - 3 = 27 px, hint letters 1.5 times the size: 18 px
+        assertEquals(18f, KeyboardScaleLimits.fitHintAboveLabel(33f, 1.5f, 30f, 100), 0.0001f)
     }
 
     @Test fun storedValuesBeyondTheSliderRangesAreBounded() = withIme { ime ->

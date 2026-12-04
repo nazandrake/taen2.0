@@ -469,7 +469,7 @@ public final class Settings implements SharedPreferences.OnSharedPreferenceChang
     public static float readOneHandedModeScale(SharedPreferences prefs, boolean landscape, boolean split, boolean folded) {
         int index = SettingsKt.findIndexOfDefaultSetting(landscape, split, folded);
         String key = SettingsKt.createPrefKeyForBooleanSettings(PREF_ONE_HANDED_SCALE_PREFIX, index, 3);
-        return prefs.getFloat(key, Defaults.PREF_ONE_HANDED_SCALE);
+        return KeyboardScaleLimits.limitOneHanded(prefs.getFloat(key, Defaults.PREF_ONE_HANDED_SCALE), Defaults.PREF_ONE_HANDED_SCALE);
     }
 
     public void writeOneHandedModeScale(final Float scale) {

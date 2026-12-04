@@ -18,6 +18,8 @@ object KeyboardScaleLimits {
     val FONT = 0.5f..1.5f
     val HINT_FONT = 0.5f..1.5f
     val EMOJI_FONT = 0.5f..1.5f
+    /** The one-handed mode's extra shrink of the keyboard width (the resize handle moves within it); the width is 1 - (1 - 0.86) * scale of the screen. */
+    val ONE_HANDED = 0.5f..2.5f
 
     /** The most of a key's width or height (its pitch, the key plus the gap) a gap may take, so that a key is at least 1.5 times its gap. */
     const val MAX_GAP_SHARE = 0.4f
@@ -31,6 +33,8 @@ object KeyboardScaleLimits {
     const val LETTER_MAX_OF_WIDTH = 1.0f
     /** The most of the key's height a hint may use; with [LETTER_MAX_OF_HEIGHT] a hint and a centered letter never share a line. */
     const val HINT_MAX_OF_HEIGHT = 0.3f
+    /** The space between the bottom of a hint's letters and the top of the key's letter, of the key's height, so that they do not touch. */
+    const val HINT_CLEARANCE_OF_HEIGHT = 0.03f
 
     /** A stored value outside [range] is moved to the nearest end, a value that is not a number is replaced by [default]. */
     @JvmStatic
@@ -46,6 +50,7 @@ object KeyboardScaleLimits {
     @JvmStatic fun limitFont(value: Float, default: Float) = limit(value, FONT, default)
     @JvmStatic fun limitHintFont(value: Float, default: Float) = limit(value, HINT_FONT, default)
     @JvmStatic fun limitEmojiFont(value: Float, default: Float) = limit(value, EMOJI_FONT, default)
+    @JvmStatic fun limitOneHanded(value: Float, default: Float) = limit(value, ONE_HANDED, default)
 
     /** The widest gap (pixels) next to a key that is [pitch] pixels wide including the gap. */
     @JvmStatic
@@ -74,4 +79,16 @@ object KeyboardScaleLimits {
     /** The text size of a hint, at most [HINT_MAX_OF_HEIGHT] of the key's height. */
     @JvmStatic
     fun fitHintSize(textSize: Float, keyHeight: Int): Float = minOf(textSize, HINT_MAX_OF_HEIGHT * keyHeight)
+
+    /**
+     * The text size of a hint in the top corner of a key with a centered label, small enough that the bottom of the hint's letters is
+     * [HINT_CLEARANCE_OF_HEIGHT] of the key's height above the top of the label's letters. [hintBottomPerSize] is how far below the top of the
+     * key the hint's letters end, per pixel of the hint's text size (the font's ascent plus the theme's vertical adjustment, measured by the
+     * caller), [labelTop] the top of the label's letters in pixels from the top of the key. A hint taller than the key's height share is already
+     * cut by [fitHintSize].
+     */
+    @JvmStatic
+    fun fitHintAboveLabel(textSize: Float, hintBottomPerSize: Float, labelTop: Float, keyHeight: Int): Float =
+        if (hintBottomPerSize <= 0f) textSize
+        else minOf(textSize, (labelTop - HINT_CLEARANCE_OF_HEIGHT * keyHeight).coerceAtLeast(0f) / hintBottomPerSize)
 }

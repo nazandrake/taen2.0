@@ -17,6 +17,7 @@ import helium314.keyboard.keyboard.internal.KeyboardIconsSet
 import helium314.keyboard.keyboard.internal.keyboard_parser.floris.KeyCode
 import helium314.keyboard.latin.common.ColorType
 import helium314.keyboard.latin.common.Constants
+import helium314.keyboard.latin.settings.KeyboardScaleLimits
 import helium314.keyboard.latin.settings.Settings
 import helium314.keyboard.latin.utils.FoldableUtils
 import helium314.keyboard.latin.utils.prefs
@@ -88,7 +89,7 @@ class KeyboardWrapperView @JvmOverloads constructor(
                     val landscape = Settings.getValues().mDisplayOrientation == Configuration.ORIENTATION_LANDSCAPE
                     val split = Settings.getValues().mIsSplitKeyboardEnabled
                     val oldScale = Settings.readOneHandedModeScale(context.prefs(), landscape, split, FoldableUtils.isFolded)
-                    val newScale = (oldScale + changePercent / 100f).coerceAtMost(2.5f).coerceAtLeast(0.5f)
+                    val newScale = (oldScale + changePercent / 100f).coerceIn(KeyboardScaleLimits.ONE_HANDED)
                     if (newScale == oldScale) return@setOnTouchListener true
                     Settings.getInstance().writeOneHandedModeScale(newScale)
                     KeyboardSwitcher.getInstance().setOneHandedModeEnabled(true, true)

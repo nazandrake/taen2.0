@@ -20,17 +20,18 @@ Details:
 - This version has all changes of 2.0.10 (the bottom bar and the strip with the buttons, in the summary above; their details are under 2.0.10
   below) and the size limits described next.
 - Size settings: every size slider keeps its range (key height 30-150 %, bottom row 50-200 %, space under the keys 0-500 %, side padding 0-300 %,
-  key gap 50-250 %, split distance 50-200 %, font, hint font and emoji font 50-150 %), and the range is now also applied to a value that was
-  stored, imported from a profile or saved by 2.0.9: such a value is moved to the nearest end of the range, a value that is not a number is
-  replaced by the default. Before, a bottom row scale of 500 % stopped the keyboard from opening ("can't (yet) deal with absolute height"), a side
+  key gap 50-250 %, split distance 50-200 %, one-handed mode width 50-250 %, font, hint font and emoji font 50-150 %), and the range is now
+  also applied to a value that was stored, imported from a profile or saved by 2.0.9: such a value is moved to the nearest end of the range, a
+  value that is not a number is replaced by the default. Before, a one-handed mode width of 1000 % made the keyboard width negative, a bottom row scale of 500 % stopped the keyboard from opening ("can't (yet) deal with absolute height"), a side
   padding of 500 % left keys 9 px wide, and a key gap of 500 % left keys 46 px wide with gaps of 55 px (1008 px wide display, measured with the
   layout code).
 - Gaps: the gap next to a key is at most 40 % of the key's width, and the gap between rows at most 40 % of the thinnest row, so a key is at least 1.5
   times as wide and as high as its gap. With side padding 300 % and key gap 250 % the letter keys were 25 px wide with 27 px gaps; with the number
   row, height 30 %, bottom row 200 % and space under the keys 500 % they were 7 px high with 16 px gaps (1008 x 715 and 1008 x 186 px keyboards).
   The sizes at the default settings, and at every setting where the gap stays under that limit, are unchanged.
-- Text: a letter is at most 60 % of its key's height and at most its key's width, a hint at most 30 % of the key's height; a letter and the hint
-  of its key therefore never share a line. With font size and hint font size at 150 % the letters touched the keys next to them and their hints
+- Text: a letter is at most 60 % of its key's height and at most its key's width, a hint at most 30 % of the key's height and small enough that
+  its letters end above the top of the key's letter (measured with the font's ascent and the theme's hint offset, 15 % in the Rounded theme); a
+  letter and the hint of its key therefore never share a line. With font size and hint font size at 150 % the letters touched the keys next to them and their hints
   (Pixel 8 Pro display, 1008 x 2244 px, seen on an emulator). The sizes of the default settings and of emoji keys are unchanged.
 
 ## 2.0.10
