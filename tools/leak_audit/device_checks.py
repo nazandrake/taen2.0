@@ -164,13 +164,16 @@ def entry_pin_node(nodes, entry):
 
 def ime_input_state(dump):
     """What the keyboard service says about its own input in `dumpsys input_method` (the section "Input method service state for <service>"):
-    {"started", "input_type", "package", "pid"} of the field it started input in last, or None when the dump has no such section. Read from the keyboard
-    side, not from the system's record of the focused client: the system knows the client before the keyboard has started its input there."""
+    {"service", "started", "view_started", "visible", "input_type", "package", "private", "pid"} of the field it started input in last, or None when the dump
+    has no such section. Read from the keyboard side, not from the system's record of the focused client: the system knows the client before the keyboard
+    has started its input there. "private" is the field's privateImeOptions (None when it has none)."""
     section = dump.split("Input method service state for", 1)
     if len(section) < 2:
         return None
     text = section[1]
-    started = re.search(r"mInputStarted=(true|false)", text)
+    service = re.match(r"\s*([\w.$]+)@", text)
+    started = re.search(r"mInputStarted=(true|false) mInputViewStarted=(true|false)", text)
+    visible = re.search(r"mDecorViewVisible=(true|false)", text)
     binding = re.search(r"mInputBinding=InputBinding\{[^}]*?/ uid (\d+) / pid (\d+)\}", text)
     info = re.search(r"mInputEditorInfo:\n((?:    .*\n)+)", text)
     if not (started and info):
@@ -178,13 +181,26 @@ def ime_input_state(dump):
     block = info.group(1)
     input_type = re.search(r"inputType=(0x[0-9a-fA-F]+)", block)
     package = re.search(r"packageName=(\S+)", block)
-    return {"started": started.group(1) == "true", "input_type": int(input_type.group(1), 16) if input_type else None,
-            "package": package.group(1) if package else None, "pid": int(binding.group(2)) if binding else None}
+    private = re.search(r"privateImeOptions=(\S+)", block)
+    return {"service": service.group(1) if service else None, "started": started.group(1) == "true", "view_started": started.group(2) == "true",
+            "visible": bool(visible) and visible.group(1) == "true", "input_type": int(input_type.group(1), 16) if input_type else None,
+            "package": package.group(1) if package else None, "private": private.group(1) if private and private.group(1) != "null" else None,
+            "pid": int(binding.group(2)) if binding else None}
 
 
-def keyboard_started_in(state, package, pid, input_type):
-    """The keyboard service has started its input in the field of this process (a new process for each field of the helper) and of this input type."""
-    return bool(state and state["started"] and state["package"] == package and state["pid"] == pid and state["input_type"] == input_type)
+FIELD_MARK = "taen.audit.field="  # the helper sets privateImeOptions to this + the mark the audit passes (--es nonce) on the field it opens (FieldActivity)
+KEYBOARD_SERVICE = "helium314.keyboard.latin.LatinIME"  # the class of Taen's keyboard service (audit and release builds alike)
+
+
+def binding_proof(state, package, mark):
+    """The one rule for "the keyboard is bound to THIS field": in the keyboard service's own state (ime_input_state) Taen's keyboard has started its input and
+    its input view in a field of `package` whose privateImeOptions carry `mark`, and its window is shown. The audit makes a new mark for every field it opens, so
+    the state left by the field before (its keyboard can stay on the screen when a new field does not start the keyboard) never matches. Returns the proof as
+    one line, or None."""
+    if not (state and mark and state["service"] == KEYBOARD_SERVICE and state["started"] and state["view_started"] and state["visible"]
+            and state["package"] == package and state["private"] == FIELD_MARK + mark):
+        return None
+    return "keyboard input and view started in %s field %s (inputType 0x%x), window shown" % (package, mark, state["input_type"] or 0)
 
 
 def clipboard_race_problems(history, history_shown, password_canaries, control_canaries):
@@ -206,8 +222,8 @@ STRIP_UP_KEY = "More keys"  # the expand key: on the strip of every field the ke
 
 
 def strip_is_up(strip):
-    """The keyboard was on the screen in the reading: its strip, with the expand key, is in the list of the keyboard window's texts. A negative reading (no chip, no key,
-    no toolbar) says something only then."""
+    """The keyboard's strip, with the expand key, is in the list of the keyboard window's texts of the reading. Which field the keyboard is bound to it cannot tell
+    (binding_proof does); it adds that the strip was drawn in that dump, so a missing chip or key was not just a strip that was not drawn yet."""
     return STRIP_UP_KEY in strip
 
 
@@ -263,14 +279,14 @@ def secure_clipboard_problems(control_has_paste, off_has_paste, off_strip_up, on
     return problems
 
 
-def a11y_warning_problems(needle, seen, again, again_strip_up, status_some):
-    """D7: the toast came on the first start of input with the service on (seen), did not repeat on the second (again; only a reading with the keyboard's strip on the
-    screen in that field, again_strip_up, says so), and the Privacy status line lists the service (status_some)."""
+def a11y_warning_problems(needle, seen, again, again_bound, status_some):
+    """D7: the toast came on the first start of input with the service on (seen), did not repeat on the second (again; only a reading taken while the keyboard
+    is bound to that second field, again_bound = its binding_proof, says so), and the Privacy status line lists the service (status_some)."""
     problems = []
     if not seen:
         problems.append("no warning toast ('%s') when input started with an accessibility service that reads the screen on" % needle)
-    if not again_strip_up:
-        problems.append("the keyboard's strip was not on the screen in the second field: no repeat of the warning there proves nothing")
+    if not again_bound:
+        problems.append("no proof that the keyboard started its input in the second field: no repeat of the warning there proves nothing")
     if again:
         problems.append("the warning repeated on the second start of input in a normal field (control)")
     if not status_some:

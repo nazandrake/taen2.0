@@ -371,6 +371,47 @@ def secure_suggestion_checks():
                    PASS if ok else FAIL, "control: %s; failed: %s" % ("clean" if control_ok else "problems", ", ".join("%s=%s" % kv for kv in failed.items())))]
 
 
+# the keyboard's own section of dumpsys input_method (reference phone, Android 12) with the mark the helper sets on the field the audit opened
+IME_SECTION = """Input method service state for helium314.keyboard.latin.LatinIME@32c0897:
+  mViewsCreated=true
+  mDecorViewVisible=true mDecorViewWasVisible=true mWindowVisible=true mInShowWindow=false
+  mInputBinding=InputBinding{android.os.BinderProxy@78c0b00 / uid 10963 / pid 17338}
+  mInputStarted=true mInputViewStarted=true mCandidatesViewStarted=false
+  mInputEditorInfo:
+    inputType=0x1 imeOptions=0xc000005 privateImeOptions=taen.audit.field=normal.2
+    hintText=normal label=null
+    packageName=taen.audit.helper autofillId=1073741824 fieldId=-1 fieldName=null
+  mShowInputRequested=true mLastShowInputRequested=true mShowInputFlags=0x0
+"""
+
+
+def binding_checks():
+    """The binding proof behind every negative reading of D6c, D6d, D7 and D7o (device_checks.binding_proof) accepts the keyboard's state for the field the audit
+    opened last and refuses the state left by the field before, a keyboard whose input or view has not started or whose window is hidden, another keyboard and
+    another app."""
+    import device_checks as dc
+
+    def proof(mark="normal.2", **change):
+        text = IME_SECTION
+        for old, new in change.items():
+            text = text.replace(old, new)
+        return dc.binding_proof(dc.ime_input_state(text), "taen.audit.helper", mark)
+    planted = {
+        "the field before (its mark)": proof(mark="normal.3"),
+        "input not started": proof(**{"mInputStarted=true": "mInputStarted=false"}),
+        "input view not started": proof(**{"mInputViewStarted=true": "mInputViewStarted=false"}),
+        "window hidden": proof(**{"mDecorViewVisible=true": "mDecorViewVisible=false"}),
+        "another keyboard": proof(**{"helium314.keyboard.latin.LatinIME@": "com.android.inputmethod.latin.LatinIME@"}),
+        "another app": proof(**{"packageName=taen.audit.helper": "packageName=other.app"}),
+        "a field without a mark": proof(**{"privateImeOptions=taen.audit.field=normal.2": "privateImeOptions=null"}),
+    }
+    control = proof()
+    refused = {name: p is None for name, p in planted.items()}
+    ok = bool(control) and all(refused.values())
+    return [Result("T-bind", "The binding proof of D6c, D6d, D7 and D7o accepts the field the audit opened last and refuses the field before, an unstarted input or view, a hidden window, another keyboard or app",
+                   PASS if ok else FAIL, "control: %s; refused: %s" % ("accepted" if control else "REFUSED", ", ".join("%s=%s" % kv for kv in refused.items())))]
+
+
 def clipboard_race_checks():
     """D6e detects a copy made in a password field before the keyboard started there that is in the history, a missing control copy and a history that was not shown."""
     import device_checks as dc
@@ -464,7 +505,7 @@ def model_checks():
 
 
 def list_checks():
-    out = native_allowance_checks() + native_loading_checks() + model_checks() + secure_clipboard_checks() + secure_suggestion_checks() + clipboard_race_checks() + clipboard_move_on_checks()
+    out = native_allowance_checks() + native_loading_checks() + model_checks() + secure_clipboard_checks() + secure_suggestion_checks() + binding_checks() + clipboard_race_checks() + clipboard_move_on_checks()
     deps = ["com.google.firebase:firebase-analytics:21.0.0", "org.example:no-licence:1.0", "org.example:gpl-lib:1.0", "org.apache:fine:1.0"]
     lic = {"com.google.firebase:firebase-analytics": "Apache 2.0", "org.example:gpl-lib": "Proprietary EULA", "org.apache:fine": "Apache License, Version 2.0"}
     r = sc.check_dependencies(deps, lic)

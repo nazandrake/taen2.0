@@ -121,7 +121,7 @@ def export_control(data):
     return Result("T-D10", "D10 can fail: the same export scan finds a canary appended to the file", PASS if ok else FAIL, "planted hits: %s" % hits["latin"])
 
 
-def clip_results(run, found, pasted, system_clip, other_read):
+def clip_results(run, found, pasted, system_clip, other_read, proofs=()):
     problems = []
     if not found["clip_normal"]:
         problems.append("the normal copy is not in the history (the check has no positive control)")
@@ -140,7 +140,7 @@ def clip_results(run, found, pasted, system_clip, other_read):
     return verdict("D6", "Clipboard: normal copy kept (control), sensitive and password-field copies not kept, history paste leaves the system clip, other UIDs cannot read the stores", problems,
                    "history shows %s; paste inserted the entry; the system clip stayed %r; shell UID: %s" % (
                        sorted(k for k, v in found.items() if v), system_clip, denied.strip()[:60]),
-                   ["found: %s" % found, "pasted field: %r" % pasted])
+                   ["found: %s" % found, "pasted field: %r" % pasted] + list(proofs))
 
 
 def run_all(root, args):
@@ -241,10 +241,10 @@ def flow(run, audit_apk, release_apk):
     clip = {}
 
     def clips():
-        found, pasted = run.clipboard_session()
+        found, pasted, proofs = run.clipboard_session()
         sysclip = run.read_system_clip()
         clip.update(found=found, pasted=pasted, sysclip=sysclip)
-        return clip_results(run, found, pasted, sysclip, None)
+        return clip_results(run, found, pasted, sysclip, None, proofs)
 
     run.step("D6", "Clipboard", clips)
     run.step("D6b", "Clipboard at service start", lambda: fl.clipboard_restart_check(run))

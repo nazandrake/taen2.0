@@ -1,0 +1,497 @@
+"""A reading behind a negative assertion (no chip, no toolbar key, no toast) counts only when the keyboard is bound to the field that was just opened.
+"The keyboard is on the screen" cannot tell which field it is bound to: when a new field does not start the keyboard's input, the window of the field before
+stays up with its expand key and no chip. These tests run the real steps (Run.field, the D6c, D6d, D7 and D7o flows) on a fake phone whose keyboard can stay in
+the field before.
+Run: python3 -m unittest discover -s tools/leak_audit -p "test_*.py"  (make leak-audit-test)"""
+import os
+import re
+import sys
+import unittest
+from unittest import mock
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+
+import device_checks as dc  # noqa: E402
+import device_flow as fl  # noqa: E402
+import device_run as dr  # noqa: E402
+from test_clipboard_attach import REAL  # noqa: E402  (the keyboard's section of a real dumpsys input_method, reference phone)
+
+PKG = "io.github.nazandrake.taen.audit"
+INPUT_TYPES = {"normal": 0x1, "password": 0x81, "number": 0x2, "numberpassword": 0x12, "visiblepassword": 0x91, "webpassword": 0xe1}  # FieldActivity
+PASSWORDS = ("password", "numberpassword", "visiblepassword", "webpassword")
+KEYS = ("More keys", "Copy", "Paste", "Select all", "Clear all text", "Clipboard", "Emoji", "Undo")
+SUGGEST = dc.CANARIES["clip_suggest"]
+SECURE_SUGGEST = dc.CANARIES["clip_secure_suggest"]
+
+
+def node(desc="", text="", cls="ImageButton", rid="", x=0):
+    bounds = (x, 1067, x + 100, 1187)
+    return {"desc": desc, "text": text, "class": cls, "pkg": PKG, "id": rid, "bounds": bounds, "cx": x + 50, "cy": 1127, "clickable": True, "checked": "", "password": False}
+
+
+class Phone:
+    """The helper and the keyboard. Every `am start` of the helper opens a field; binds(n, field) says whether the keyboard starts its input in the n-th field
+    opened (0 = the first). When it does not, the keyboard stays bound to the field before and its window keeps showing that field's keys (the stale case)."""
+
+    def __init__(self, binds=lambda n, field: True, late=0):
+        self.binds = binds
+        self.late = late  # a field that binds does so only at the late-th reading of dumpsys input_method after it opened (0: at once)
+        self.pending = None  # [field, readings left] of a late binding
+        self.during_dump = None  # what happens to the binding while the screen is dumped
+        self.dumps = 0
+        self.opened = []
+        self.bound = None  # the field the keyboard has started its input in; its window shows that field's keys
+        self.clip, self.sensitive = None, False
+        self.toolbar = False  # the toolbar of a normal field is open
+        self.secure_on = False  # "Clipboard keys in password fields"
+        self.leak = False  # the keyboard offers a sensitive clip as a chip
+        self.on_expand = None  # what a tap on the expand key of a password field does to the binding (stale after the tap)
+        self.log = []
+        self.events = []
+        self.history_shown = False
+
+    # ---- adb
+    def sh(self, cmd, timeout=120):
+        self.events.append(("sh", cmd))
+        if cmd.startswith("am start") and dr.HELPER in cmd:
+            self.open(cmd)
+        elif cmd.startswith("dumpsys input_method"):
+            return self.dump()
+        elif cmd.startswith("pidof"):
+            return "17338"
+        return ""
+
+    def adb(self, *args, **kw):
+        class Out:
+            stdout = "\n".join(self.log).encode()
+        return Out()
+
+    def open(self, cmd):
+        mark = re.search(r"--es nonce '?([\w.:-]+)", cmd)
+        field = {"focus": re.search(r"--es focus (\S+)", cmd).group(1), "mark": mark.group(1) if mark else None, "text": ""}
+        copy = re.search(r"--es copy '([^']*)'", cmd)
+        if copy:
+            self.clip, self.sensitive = copy.group(1), "--ez sensitive true" in cmd
+        if "--ez read true" in cmd:  # the helper reads the primary clip when it comes to the front, whatever the keyboard does
+            self.log += ["I AuditHelper: primary clip read: text=%s" % self.clip, "I AuditHelper: primary clip sensitive: %s" % str(self.sensitive).lower()]
+        n = len(self.opened)
+        self.opened.append(field)
+        self.pending = None
+        if "--ez keyboard false" not in cmd and self.binds(n, field):
+            if self.late:
+                self.pending = [field, self.late]
+            else:
+                self.bound = field
+
+    def dump(self):
+        self.dumps += 1
+        if self.pending:
+            self.pending[1] -= 1
+            if self.pending[1] <= 0:
+                self.bound, self.pending = self.pending[0], None
+        f = self.bound
+        if f is None:
+            return "Current Input Method Manager state:\n  mCurMethodId=null\n"
+        private = (dc.FIELD_MARK + f["mark"]) if f["mark"] and hasattr(dc, "FIELD_MARK") else "null"
+        return REAL.replace("inputType=0x81", "inputType=0x%x" % INPUT_TYPES[f["focus"]]).replace("privateImeOptions=null", "privateImeOptions=%s" % private)
+
+    # ---- screen
+    def keyboard(self):
+        f = self.bound
+        if f is None:
+            return []
+        focus, keys = f["focus"], ["More keys"]
+        if focus in PASSWORDS:
+            keys.append("Copy")  # the pinned Copy key
+        if focus == "number" or (focus == "numberpassword" and self.secure_on):
+            keys.append("Paste")
+        if focus == "numberpassword" and self.secure_on:
+            keys += ["Select all", "Clear all text"]
+        if focus == "normal" and self.toolbar:
+            keys += ["Clipboard", "Emoji", "Undo"]
+        out = [node(k, x=120 * KEYS.index(k)) for k in keys]
+        if focus == "normal" and self.clip and (not self.sensitive or self.leak):
+            out.append(node(text=self.clip, cls="TextView", rid="clipboard_suggestion_text", x=2000))
+        return out
+
+    def nodes(self, windows=False):
+        out = self.keyboard()
+        if self.during_dump:
+            self.during_dump(self)
+        return out
+
+    def tree(self, windows=False):
+        return '<hierarchy><node type="TYPE_INPUT_METHOD"/></hierarchy>' if self.bound else "<hierarchy/>"
+
+    def find(self, text, windows=False, exact=False):
+        if text == "Close clipboard history":
+            return node("Close clipboard history", x=3000) if self.history_shown else None
+        return next((n for n in self.nodes(windows) if text in (n["text"], n["desc"])), None)
+
+    def texts(self, windows=False):
+        return [n["text"] or n["desc"] for n in self.nodes(windows)]
+
+    def tap(self, x, y):
+        self.events.append(("tap", x, y))
+        hit = next((n for n in self.keyboard() if n["bounds"][0] <= x <= n["bounds"][2]), None)
+        if not hit or not self.bound:
+            return
+        focus = self.bound["focus"]
+        if hit["desc"] == "More keys":
+            if focus == "normal":
+                self.toolbar = not self.toolbar
+            elif self.on_expand:
+                self.on_expand(self)
+        elif hit["desc"] == "Copy" and focus in PASSWORDS:
+            self.clip, self.sensitive = self.bound["text"], True
+
+    def type_keys(self, layout, text, delay=0.3):
+        if self.bound:
+            self.bound["text"] += text
+
+    def key(self, code):
+        pass
+
+
+def make_run(phone):
+    run = dr.Run.__new__(dr.Run)
+    run.dev, run.pkg, run.root = phone, PKG, "/nowhere"
+    run.results, run.log_proc, run.log_ended = [], None, None
+    return run
+
+
+def step(run, ident, fn):
+    """The audit's own step: an exception is a GAP, never a PASS. Returns the rows it added."""
+    with mock.patch("builtins.print"):
+        run.step(ident, ident, fn)
+    return run.results
+
+
+class NoWaits(unittest.TestCase):
+    def setUp(self):
+        patches = [mock.patch.object(dr.time, "sleep", lambda s: None)]
+        patches += [mock.patch.object(fl, n, lambda *a, **k: None) for n in ("set_suggest_clipboard", "set_clipboard_secure_fields", "set_pinned_copy_key")]
+        for p in patches:
+            p.start()
+            self.addCleanup(p.stop)
+
+
+class SuggestionAfterAPasswordCopy(NoWaits):
+    """D6d: the field that reads the clip after the password copy (the 4th field D6d opens) and the field after it (the 5th)."""
+
+    def run_d6d(self, phone):
+        run = make_run(phone)
+        rows = step(run, "D6d", lambda: fl.secure_suggestion_check(run))
+        self.assertEqual(len(rows), 1)
+        return rows[0]
+
+    def test_the_next_field_never_binds_while_the_password_fields_keyboard_stays_up(self):
+        phone = Phone(binds=lambda n, field: n != 3)  # fields: copy, control, password, the field that reads the clip (never bound), the one after
+        r = self.run_d6d(phone)
+        self.assertEqual(r.status, "GAP", r.summary)
+        self.assertIn("no proof that the keyboard bound to the normal field just opened", r.summary)
+        self.assertEqual(phone.bound["focus"], "password")  # the keyboard was still in the password field: its window was the stale reading
+
+    def test_the_field_after_it_never_binds(self):
+        r = self.run_d6d(Phone(binds=lambda n, field: n != 4))
+        self.assertEqual(r.status, "GAP", r.summary)
+        self.assertIn("no proof that the keyboard bound to the normal field just opened", r.summary)
+
+    def test_both_fields_bound_and_no_chip_pass_with_the_proofs_in_the_result(self):  # positive control
+        phone = Phone()
+        r = self.run_d6d(phone)
+        self.assertEqual(r.status, "PASS", r.summary)
+        self.assertEqual([f["focus"] for f in phone.opened], ["normal", "normal", "password", "normal", "normal"])
+        for label, field in (("next field", phone.opened[3]), ("field after it", phone.opened[4])):
+            self.assertIn("binding of the %s: keyboard input and view started in taen.audit.helper field %s (inputType 0x1), window shown; still bound after the reading"
+                          % (label, field["mark"]), r.details)
+
+    def test_both_fields_bound_and_the_sensitive_chip_fail(self):
+        phone = Phone()
+        phone.leak = True
+        r = self.run_d6d(phone)
+        self.assertEqual(r.status, "FAIL", r.summary)
+        self.assertIn("offered as a clipboard suggestion in the next field (chip %r)" % SECURE_SUGGEST, r.summary)
+
+
+class BindingProof(unittest.TestCase):
+    """device_checks.binding_proof on the keyboard's own section of a real dump (reference phone, Android 12) with the helper's mark."""
+
+    def state(self, mark="normal.17", **change):
+        text = REAL.replace("privateImeOptions=null", "privateImeOptions=%s" % (dc.FIELD_MARK + mark if mark else "null"))
+        for old, new in change.items():
+            text = text.replace(old, new)
+        return dc.ime_input_state(text)
+
+    def test_the_real_dump_with_the_mark_is_read(self):
+        self.assertEqual(self.state(), {"service": "helium314.keyboard.latin.LatinIME", "started": True, "view_started": True, "visible": True, "input_type": 0x81,
+                                        "package": "taen.audit.helper", "private": "taen.audit.field=normal.17", "pid": 17338})
+
+    def test_the_field_with_its_own_mark_is_proven(self):
+        self.assertEqual(dc.binding_proof(self.state(), "taen.audit.helper", "normal.17"),
+                         "keyboard input and view started in taen.audit.helper field normal.17 (inputType 0x81), window shown")
+
+    def test_a_binding_left_from_the_field_before_is_rejected(self):
+        self.assertIsNone(dc.binding_proof(self.state("normal.16"), "taen.audit.helper", "normal.17"))
+        self.assertIsNone(dc.binding_proof(self.state("normal.17"), "taen.audit.helper", "normal.1"))  # a mark that only starts like the one asked for
+        self.assertIsNone(dc.binding_proof(self.state(None), "taen.audit.helper", "normal.17"))  # a field without a mark (an app the audit did not open)
+        self.assertIsNotNone(dc.binding_proof(self.state("normal.17"), "taen.audit.helper", "normal.17"))  # positive control
+
+    def test_each_condition_of_the_binding(self):
+        changes = {"input not started": {"mInputStarted=true": "mInputStarted=false"}, "input view not started": {"mInputViewStarted=true": "mInputViewStarted=false"},
+                   "window not shown": {"mDecorViewVisible=true": "mDecorViewVisible=false"},
+                   "another keyboard": {"helium314.keyboard.latin.LatinIME@": "com.android.inputmethod.latin.LatinIME@"},
+                   "another app": {"packageName=taen.audit.helper": "packageName=other.app"}}
+        for why, change in changes.items():
+            self.assertIsNone(dc.binding_proof(self.state(**change), "taen.audit.helper", "normal.17"), why)
+        self.assertIsNone(dc.binding_proof(None, "taen.audit.helper", "normal.17"))
+        self.assertIsNone(dc.binding_proof(self.state(), "taen.audit.helper", ""))
+        bare = self.state(**{"privateImeOptions=taen.audit.field=normal.17": "privateImeOptions=" + dc.FIELD_MARK})
+        self.assertIsNone(dc.binding_proof(bare, "taen.audit.helper", ""))  # an empty mark proves nothing, even on a field that carries the bare prefix
+        self.assertIsNone(dc.ime_input_state("Current Input Method Manager state:\n  mCurId=x\n"))
+
+    def test_the_selftest_plants_each_refusal(self):
+        import selftest
+        rows = selftest.binding_checks()
+        self.assertEqual((rows[0].ident, rows[0].status), ("T-bind", "PASS"), rows[0].summary)
+        self.assertNotIn("=False", rows[0].summary)
+        self.assertIn("control: accepted", rows[0].summary)
+
+    def test_the_helper_sets_the_same_mark_on_the_field_it_focuses(self):
+        with open(os.path.join(HERE, "helper", "taen", "audit", "FieldActivity.java")) as f:
+            java = f.read()
+        self.assertIn('static final String FIELD_MARK = "%s";' % dc.FIELD_MARK, java)
+        self.assertIn('String mark = getIntent().getStringExtra("nonce");', java)
+        self.assertIn("if (mark != null) target.setPrivateImeOptions(FIELD_MARK + mark);", java)
+        self.assertLess(java.index("target.setPrivateImeOptions"), java.index("target.requestFocus()"))  # before the field takes the focus (the keyboard starts there)
+
+
+class FieldOwner(NoWaits):
+    """Run.field, bound_proof, bound_nodes and field_attached: the one owner of "the keyboard is bound to THIS field"."""
+
+    def test_every_field_gets_a_new_mark_and_its_proof(self):
+        phone = Phone()
+        run = make_run(phone)
+        run.field("normal")
+        first = run.binding
+        run.field("password")
+        starts = [c for k, c in phone.events if k == "sh" and c.startswith("am start")]
+        self.assertEqual(len(starts), 2)
+        self.assertIn("--es nonce %s" % first["mark"], starts[0])
+        self.assertIn("--es nonce %s" % run.binding["mark"], starts[1])
+        self.assertNotEqual(first["mark"], run.binding["mark"])
+        self.assertEqual(run.binding["proof"], "keyboard input and view started in taen.audit.helper field %s (inputType 0x81), window shown" % run.binding["mark"])
+
+    def test_a_late_binding_is_waited_for(self):
+        phone = Phone(late=3)
+        run = make_run(phone)
+        run.field("normal")
+        self.assertEqual(phone.dumps, 3)  # two readings without it, the third with it
+        self.assertEqual(run.bound_proof(), run.binding["proof"] + "; still bound after the reading")
+
+    def test_a_field_that_never_binds_has_no_proof_after_a_bounded_wait(self):
+        phone = Phone(binds=lambda n, field: n == 0)
+        run = make_run(phone)
+        run.field("normal")
+        before = phone.dumps
+        run.field("normal")
+        self.assertIsNone(run.binding["proof"])
+        self.assertEqual(phone.dumps - before, dr.Run.BIND_POLLS)  # with a clock that does not move, the count bounds the wait
+        with self.assertRaisesRegex(dr.UnboundField, "no proof that the keyboard bound to the normal field just opened"):
+            run.bound_proof()
+        with self.assertRaises(dr.UnboundField):
+            run.bound_nodes()
+
+    def test_the_wait_ends_after_its_time(self):
+        clock = iter(range(1000))
+        with mock.patch.object(dr.time, "time", lambda: next(clock)):
+            phone = Phone(binds=lambda n, field: False)
+            make_run(phone).field("normal")
+        self.assertEqual(phone.dumps, dr.Run.BIND_TIMEOUT_S + 1)  # one reading a second on this clock: the 21st is past the 20 s
+
+    def test_a_binding_from_the_field_before_is_rejected_by_the_owner(self):
+        phone = Phone()
+        run = make_run(phone)
+        run.field("normal")
+        before = phone.bound
+        run.field("normal")
+        self.assertTrue(run.bound_proof())  # positive control: bound to the new field
+        phone.bound = before  # the keyboard is back in the field before (same type, same app)
+        with self.assertRaisesRegex(dr.UnboundField, "no longer bound to the normal field"):
+            run.bound_proof()
+
+    def test_a_binding_lost_while_the_screen_is_dumped_is_no_reading(self):
+        phone = Phone()
+        run = make_run(phone)
+        run.field("password")
+        nodes, proof = run.bound_nodes()  # positive control: the same reading with the binding kept
+        self.assertEqual(([n["desc"] for n in nodes], proof), (["More keys", "Copy"], run.binding["proof"] + "; still bound after the reading"))
+        phone.during_dump = lambda p: setattr(p, "bound", None)
+        with self.assertRaises(dr.UnboundField):
+            run.bound_nodes()
+
+    def test_a_binding_lost_before_the_dump_is_no_reading_even_if_it_comes_back(self):
+        phone = Phone()
+        run = make_run(phone)
+        run.field("password")
+        field = phone.bound
+        phone.bound = dict(field, mark=None)  # another field shows its keyboard when the dump is taken
+        phone.during_dump = lambda p: setattr(p, "bound", field)  # and the keyboard is back in the field right after
+        with self.assertRaisesRegex(dr.UnboundField, "no longer bound to the password field"):
+            run.bound_nodes()
+        self.assertEqual(phone.dumps, 2)  # the field's own wait, then the check before the dump: the dump itself was never taken
+
+    def test_a_field_without_the_keyboard_has_no_binding(self):
+        phone = Phone()
+        run = make_run(phone)
+        run.field("normal")
+        self.assertTrue(run.bound_proof())  # positive control: the field before was bound
+        before = phone.dumps
+        run.field("normal", keyboard=False)
+        self.assertIsNone(run.binding)
+        self.assertEqual(phone.dumps, before)  # no wait for a keyboard that is not asked for
+        with self.assertRaises(dr.UnboundField):
+            run.bound_proof()  # the binding of the field before does not carry over
+
+    def test_field_attached_starts_a_new_process_and_returns_the_proof_or_raises(self):
+        phone = Phone()
+        run = make_run(phone)
+        proof = run.field_attached("password")
+        self.assertEqual(proof, "keyboard input and view started in taen.audit.helper field %s (inputType 0x81), window shown; still bound after the reading" % run.binding["mark"])
+        cmds = [c for k, c in phone.events if k == "sh"]
+        self.assertLess(cmds.index("am force-stop taen.audit.helper"), next(i for i, c in enumerate(cmds) if c.startswith("am start")))
+        with self.assertRaises(dr.UnboundField):
+            make_run(Phone(binds=lambda n, field: False)).field_attached("normal")
+
+
+class ExpandRead(NoWaits):
+    """D6c: the toolbar keys of a password field are read when it starts and again after a tap on its expand key; both readings need the keyboard bound to it."""
+
+    def run_d6c(self, phone):
+        run = make_run(phone)
+        run.clipboard_entries = lambda: (setattr(phone, "history_shown", True), ["x " + dc.CANARIES["clip_normal"]])[1]
+        run.close_clipboard = lambda: setattr(phone, "history_shown", False)
+        with mock.patch.object(fl, "set_clipboard_secure_fields", lambda r: setattr(phone, "secure_on", not phone.secure_on)):
+            rows = step(run, "D6c", lambda: fl.secure_clipboard_check(run))
+        self.assertEqual(len(rows), 1)
+        return rows[0]
+
+    def test_the_keyboard_leaves_the_password_field_after_the_tap_on_its_expand_key(self):
+        phone = Phone()
+        phone.on_expand = lambda p: setattr(p, "bound", dict(p.bound, mark=None))  # another field of the same type, its window with the same keys and no toolbar
+        r = self.run_d6c(phone)
+        self.assertEqual(r.status, "GAP", r.summary)
+        self.assertIn("no longer bound to the password field", r.summary)
+
+    def test_the_start_reading_needs_the_binding_too(self):
+        phone = Phone()
+        run = make_run(phone)
+        real_field = run.field
+
+        def field(focus="normal", **extras):
+            real_field(focus, **extras)
+            if focus == "webpassword":  # proven bound; then the field before shows its keyboard (toolbar open) when the start reading is taken, and it is back after
+                own = phone.bound
+                phone.bound = dict(phone.opened[-2])
+                phone.during_dump = lambda p: (setattr(p, "bound", own), setattr(p, "during_dump", None))
+        run.field = field
+        with self.assertRaisesRegex(dr.UnboundField, "no longer bound to the webpassword field"):
+            fl.expand_state(run, "webpassword", "off", normalize=False)
+        self.assertEqual(fl.expand_state(make_run(Phone()), "webpassword", "off", normalize=False)["start"], [])  # positive control: bound, no toolbar keys
+
+    def test_a_number_password_field_that_never_binds_is_no_reading(self):  # fields: 0 number (control), 1 number password with the setting off
+        phone = Phone(binds=lambda n, field: n != 1)
+        r = self.run_d6c(phone)
+        self.assertEqual(r.status, "GAP", r.summary)
+        self.assertIn("no proof that the keyboard bound to the numberpassword field just opened", r.summary)
+        self.assertEqual(phone.bound["focus"], "number")  # the stale keyboard was the number field's, with its paste key
+
+    def test_all_bound_passes_with_a_proof_for_each_password_field(self):  # positive control
+        r = self.run_d6c(Phone())
+        self.assertEqual(r.status, "PASS", r.summary)
+        proofs = [d for d in r.details if d.startswith("binding, ")]
+        self.assertEqual(len(proofs), 9)  # the number password field with the setting off, and 4 variations x setting off and on after the expand tap
+        self.assertTrue(all("still bound after the reading" in d for d in proofs), proofs)
+
+    def test_a_toolbar_after_the_expand_tap_of_a_bound_password_field_fails(self):
+        phone = Phone()
+        phone.on_expand = lambda p: setattr(p, "toolbar_in_password", True)
+        real = Phone.keyboard
+
+        def keyboard(p):
+            out = real(p)
+            if getattr(p, "toolbar_in_password", False) and p.bound and p.bound["focus"] in PASSWORDS:
+                out.append(node("Clipboard", x=120 * KEYS.index("Clipboard")))
+            return out
+        with mock.patch.object(Phone, "keyboard", keyboard):
+            r = self.run_d6c(phone)
+        self.assertEqual(r.status, "FAIL", r.summary)
+        self.assertIn("toolbar keys ['Clipboard'] shown in a password field, clipboard keys off after a tap on its expand key", r.summary)
+
+
+class RestartedService(NoWaits):
+    """D6b: the history after a restart of the keyboard service says something only when the restarted service has started its input in the field (fields 0 and 1)."""
+
+    def run_d6b(self, phone):
+        run = make_run(phone)
+        run.clipboard_entries = lambda: (setattr(phone, "history_shown", True), ["x " + dc.CANARIES["clip_normal"]])[1]
+        run.close_clipboard = lambda: setattr(phone, "history_shown", False)
+        rows = step(run, "D6b", lambda: fl.clipboard_restart_check(run))
+        self.assertEqual(len(rows), 1)
+        return rows[0]
+
+    def test_a_second_field_that_never_binds_is_no_reading(self):
+        r = self.run_d6b(Phone(binds=lambda n, field: n != 1))
+        self.assertEqual(r.status, "GAP", r.summary)
+        self.assertIn("no proof that the keyboard bound to the normal field just opened", r.summary)
+
+    def test_both_bound_pass_with_the_proofs(self):  # positive control
+        phone = Phone()
+        r = self.run_d6b(phone)
+        self.assertEqual(r.status, "PASS", r.summary)
+        proof = "keyboard input and view started in taen.audit.helper field %s (inputType 0x1), window shown; still bound after the reading"
+        self.assertEqual(r.details[1:], ["first field after the restart: " + proof % phone.opened[0]["mark"], "second field: " + proof % phone.opened[1]["mark"]])
+
+
+class A11yAndOverlay(NoWaits):
+    """D7 and D7o through a11y_and_overlay: the fields it opens are 0 (forget), 1 (the warning), 2 (no repeat), 3 and 4 (D7i), 5 (D7o control), 6 (the overlay)."""
+
+    STRINGS = {"privacy_a11y_warning": "A11Y warning: can read", "privacy_overlay_warning": "Overlay warning text of over thirty characters",
+               "privacy_status_a11y_some": "Services: %s", "privacy_status_a11y_none": "No services"}
+
+    def rows(self, phone):
+        run = make_run(phone)
+        toasts = [["toast text=A11Y warning"], [], [], ["toast text=Overlay warning text of over thirty"]]  # D7 first start, its repeat, D7o control, D7o with the overlay
+        status = iter([["No services"], ["Services: helper"]])
+        marks = iter("mark%d" % i for i in range(20))
+        fakes = dict(strings_value=lambda root, name: self.STRINGS[name], privacy_status_texts=lambda r, needles: next(status), helper_mark=lambda r: next(marks),
+                     wait_service_connected=lambda r, mark: None, toasts_since=lambda r, mark, needle: toasts.pop(0), helper_log=lambda r: [],
+                     lines_since=lambda lines, mark: ["I AuditHelper: a11y type=16 class=android.widget.EditText text=x", "I AuditHelper: overlay added"],
+                     add_untrusted_overlay=lambda r: (r.field("normal", overlay=True, normalize=False), 1)[1])
+        with mock.patch.multiple(fl, **fakes):
+            return {r.ident: r for r in fl.a11y_and_overlay(run)}
+
+    def test_no_repeat_in_a_second_field_that_never_binds_is_no_pass(self):
+        rows = self.rows(Phone(binds=lambda n, field: n != 2))
+        self.assertEqual(rows["D7"].status, "GAP", rows["D7"].summary)
+        self.assertIn("no proof that the keyboard bound to the normal field just opened", rows["D7"].summary)
+        self.assertEqual(rows["D7o"].status, "PASS")  # the other checks of the step still run
+
+    def test_a_control_field_of_d7o_that_never_binds_is_no_pass(self):
+        rows = self.rows(Phone(binds=lambda n, field: n != 5))
+        self.assertEqual(rows["D7o"].status, "GAP", rows["D7o"].summary)
+        self.assertIn("no proof that the keyboard bound to the normal field just opened", rows["D7o"].summary)
+        self.assertEqual(rows["D7"].status, "PASS")
+
+    def test_all_bound_pass_with_the_proofs_in_the_results(self):  # positive control
+        phone = Phone()
+        rows = self.rows(phone)
+        self.assertEqual((rows["D7"].status, rows["D7o"].status), ("PASS", "PASS"), (rows["D7"].summary, rows["D7o"].summary))
+        proof = "keyboard input and view started in taen.audit.helper field %s (inputType 0x1), window shown; still bound after the reading"
+        self.assertIn("binding of the second field: " + proof % phone.opened[2]["mark"], rows["D7"].details)
+        self.assertIn("binding of the control field: " + proof % phone.opened[5]["mark"], rows["D7o"].details)
+
+
+if __name__ == "__main__":
+    unittest.main()

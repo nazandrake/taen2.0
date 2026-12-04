@@ -109,6 +109,7 @@ class UntrustedOverlayIsAwaited(unittest.TestCase):
 
 
 NEEDLE = "A window covers the keyboard"
+BOUND = "bound (fake)"  # the keyboard is bound to the control field; readings without that proof are tested in test_field_binding
 TOAST = "I/AuditHelper: a11y class=android.widget.Toast text=" + NEEDLE
 TYPED = "I/AuditHelper: a11y type=16 pkg=taen.audit.helper class=android.widget.EditText text=[a]"
 
@@ -153,7 +154,7 @@ class OverlayPhone:
 
 
 def overlay_rows(phone):
-    run = types.SimpleNamespace(dev=phone, field=lambda *a, **k: None)
+    run = types.SimpleNamespace(dev=phone, field=lambda *a, **k: None, bound_proof=lambda: BOUND)
     with mock.patch.object(fl, "add_untrusted_overlay", phone.add_untrusted_overlay), mock.patch.object(fl, "helper_log", phone.helper_log), \
             mock.patch.object(fl, "helper_mark", phone.helper_mark):
         return {r.ident: r for r in quick(fl.overlay_warning_checks, run, NEEDLE)}
@@ -242,7 +243,7 @@ class KeyboardWarnsOncePerInterval(unittest.TestCase):
     later, fell in its 10 s wait."""
 
     def rows(self, phone):
-        run = types.SimpleNamespace(dev=phone, field=phone.field)
+        run = types.SimpleNamespace(dev=phone, field=phone.field, bound_proof=lambda: BOUND)
         with mock.patch.object(fl.time, "sleep", phone.sleep), mock.patch.object(fl, "helper_log", phone.helper_log):
             return {r.ident: r for r in fl.overlay_warning_checks(run, NEEDLE)}
 
@@ -263,7 +264,8 @@ class KeyboardWarnsOncePerInterval(unittest.TestCase):
     def test_the_old_start_fails_the_same_check_positive_control(self):
         """The keyboard model reproduces the failure when the start does tap: the check then sees no toast."""
         phone = KeyboardPhone()
-        run = types.SimpleNamespace(dev=phone, field=lambda focus="normal", **extras: phone.field(focus, **{k: v for k, v in extras.items() if k != "normalize"}))
+        run = types.SimpleNamespace(dev=phone, field=lambda focus="normal", **extras: phone.field(focus, **{k: v for k, v in extras.items() if k != "normalize"}),
+                                    bound_proof=lambda: BOUND)
         with mock.patch.object(fl.time, "sleep", phone.sleep), mock.patch.object(fl, "helper_log", phone.helper_log):
             rows = {r.ident: r for r in fl.overlay_warning_checks(run, NEEDLE)}
         self.assertEqual(rows["D7o"].status, FAIL)

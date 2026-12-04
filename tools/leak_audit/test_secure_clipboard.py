@@ -12,6 +12,7 @@ sys.path.insert(0, HERE)
 
 import device_checks as dc  # noqa: E402
 import device_flow as fl  # noqa: E402
+import device_run as dr  # noqa: E402
 import selftest  # noqa: E402
 
 CANARY = dc.CANARIES["clip_secure"]
@@ -96,8 +97,12 @@ def node(desc="", text="", cls="ImageButton", pkg=PKG, bounds=(0, 0, 100, 100), 
             "password": False}
 
 
+PROOF = "bound (fake)"
+
+
 class FakePhone:
-    """What the keyboard shows (`screen`, a list of nodes), the taps and the helper fields that were opened, in order."""
+    """What the keyboard shows (`screen`, a list of nodes), the taps and the helper fields that were opened, in order. The keyboard is always bound to the field
+    opened last (bound_proof, bound_nodes); the binding itself, and readings without it, are tested in test_field_binding."""
 
     def __init__(self, screen=()):
         self.screen = list(screen)
@@ -107,6 +112,12 @@ class FakePhone:
 
     def nodes(self, windows=False):
         return list(self.screen)
+
+    def bound_proof(self):
+        return PROOF
+
+    def bound_nodes(self):
+        return self.nodes(True), PROOF
 
     def tap(self, x, y):
         self.events.append(("tap", x, y))
@@ -156,7 +167,7 @@ class StepsOnThePhone(unittest.TestCase):
         state = fl.expand_state(phone, "webpassword", "on", normalize=False)
         order = [e for e in phone.events if e[0] in ("field", "toolbar_open", "tap")]
         self.assertEqual(order, [("field", "normal", {}), ("toolbar_open",), ("field", "webpassword", {"normalize": False}), ("tap", 50, 50)])
-        self.assertEqual(state, {"setting": "on", "focus": "webpassword", "start": [], "expand_found": True, "after": [], "after_up": True})
+        self.assertEqual(state, {"setting": "on", "focus": "webpassword", "start": [], "expand_found": True, "after": [], "after_up": True, "proof": PROOF})
 
     def test_toolbar_keys_on_the_screen_are_reported_at_both_moments(self):
         phone = FakePhone([node("More keys"), node("Clipboard")])
@@ -172,11 +183,12 @@ class StepsOnThePhone(unittest.TestCase):
         later = FakePhone([node("More keys", bounds=(0, 0, 100, 100)), node("Undo")])
         self.assertEqual((fl.expand_state(later, "password")["start"], fl.expand_state(later, "password")["expand_found"]), (["Undo"], True))  # control: one screen with both
 
-    def test_the_screen_after_the_tap_is_checked_for_the_keyboard(self):
-        phone = FakePhone([node("More keys", bounds=(0, 0, 100, 100))])
-        screens = [[node("More keys", bounds=(0, 0, 100, 100))], []]
-        phone.nodes = lambda windows=False: screens.pop(0) if len(screens) > 1 else screens[0]
-        self.assertFalse(fl.expand_state(phone, "password")["after_up"])
+    def test_the_screen_after_the_tap_is_checked_for_the_keyboard_strip(self):  # the strip with its expand key, not just any text of the keyboard window
+        for after in ([], [node("Voice input")]):
+            phone = FakePhone([node("More keys", bounds=(0, 0, 100, 100))])
+            screens = [[node("More keys", bounds=(0, 0, 100, 100))], after]
+            phone.nodes = lambda windows=False: screens.pop(0) if len(screens) > 1 else screens[0]
+            self.assertFalse(fl.expand_state(phone, "password")["after_up"], after)
         self.assertTrue(fl.expand_state(FakePhone([node("More keys")]), "password")["after_up"])  # control
 
     def test_no_expand_key_is_reported_and_nothing_is_tapped(self):
@@ -186,7 +198,7 @@ class StepsOnThePhone(unittest.TestCase):
 
     def test_the_pinned_copy_key_is_tapped_and_the_clip_read(self):
         phone = FakePhone([node("Copy", bounds=(900, 1100, 1000, 1200))])
-        self.assertEqual(fl.copy_from_password_field(phone, CANARY), (True, CANARY, True, None, ["Copy"]))
+        self.assertEqual(fl.copy_from_password_field(phone, CANARY), (True, CANARY, True))
         self.assertEqual([e for e in phone.events if e[0] in ("field", "type", "tap")], [("field", "password", {}), ("type", CANARY), ("tap", 950, 1150)])
 
     def test_the_chip_and_the_strip_are_read_from_one_screen(self):  # two dumps could show two moments, a chip and a strip that never were together
@@ -194,8 +206,8 @@ class StepsOnThePhone(unittest.TestCase):
         phone = FakePhone()
         screens = [[chip, node("More keys")], [], []]
         phone.nodes = lambda windows=False: screens.pop(0)
-        self.assertEqual(fl.keyboard_view(phone), (SECURE_SUGGEST, [SECURE_SUGGEST, "More keys"]))
-        self.assertEqual(fl.keyboard_view(FakePhone([node("More keys")])), (None, ["More keys"]))  # control: no chip, strip as is
+        self.assertEqual(fl.keyboard_view(phone), (SECURE_SUGGEST, [SECURE_SUGGEST, "More keys"], PROOF))
+        self.assertEqual(fl.keyboard_view(FakePhone([node("More keys")])), (None, ["More keys"], PROOF))  # control: no chip, strip as is
 
     def test_without_the_key_nothing_is_tapped_and_the_row_says_so(self):
         phone = FakePhone([])
@@ -291,12 +303,14 @@ class SecureSuggestionSteps(unittest.TestCase):
 
     def test_the_password_copy_reads_the_chip_of_the_next_field_before_another_field_opens(self):
         phone = SuggestionPhone(leaks=(1,))
-        shown, copied, sensitive, chip_next, strip_next = fl.copy_from_password_field(phone, SECURE_SUGGEST)
-        self.assertEqual((shown, copied, sensitive, chip_next), (True, SECURE_SUGGEST, True, SECURE_SUGGEST))
-        self.assertIn(SECURE_SUGGEST, strip_next)
+        r = self.run_d6d(leaks=(1,))
+        self.assertIn("offered as a clipboard suggestion in the next field (chip %r)" % SECURE_SUGGEST, r.summary)
+        self.assertEqual(fl.copy_from_password_field(phone, SECURE_SUGGEST), (True, SECURE_SUGGEST, True))
         self.assertEqual([e[1] for e in phone.events if e[0] == "field"], ["password", "normal"])  # the field of the read and no other
+        self.assertEqual(fl.keyboard_view(phone)[0], SECURE_SUGGEST)  # that field, still in front, offers the chip
         clean = SuggestionPhone(leaks=())
-        self.assertIsNone(fl.copy_from_password_field(clean, SECURE_SUGGEST)[3])  # positive control: the same call sees no chip when none is shown
+        fl.copy_from_password_field(clean, SECURE_SUGGEST)
+        self.assertIsNone(fl.keyboard_view(clean)[0])  # positive control: the same reading sees no chip when none is shown
 
 
 class SecureSuggestionProblems(unittest.TestCase):
@@ -370,10 +384,10 @@ class SecureClipboardSteps(unittest.TestCase):
         self._sleep = fl.time.sleep
         fl.time.sleep = lambda s: None
         self.phone = None
-        row = dict(start=[], expand_found=True, after=[], after_up=True)
+        row = dict(start=[], expand_found=True, after=[], after_up=True, proof=PROOF)
         fakes = dict(set_clipboard_secure_fields=lambda run: setattr(self.phone, "secure_on", not self.phone.secure_on), set_pinned_copy_key=lambda *a, **k: None,
                      expand_state=lambda run, focus, setting="", normalize=True: dict(row, after=["Clipboard"]) if focus == "normal" else dict(row, setting=setting, focus=focus),
-                     copy_from_password_field=lambda run, text: (True, text, True, None, ["More keys"]))
+                     copy_from_password_field=lambda run, text: (True, text, True))
         self._patches = [mock.patch.object(fl, n, f) for n, f in fakes.items()]
         for p in self._patches:
             p.start()
@@ -398,14 +412,16 @@ class SecureClipboardSteps(unittest.TestCase):
 
 
 class A11yPhone(FakePhone):
-    """A phone for D7: the strip is on the screen only when `up`."""
+    """A phone for D7: the strip is on the screen; the keyboard is bound to the field opened last only when `bound`."""
 
-    def __init__(self, up=True):
-        super().__init__()
-        self.up = up
+    def __init__(self, bound=True):
+        super().__init__([node("More keys")])
+        self.bound = bound
 
-    def nodes(self, windows=False):
-        return [node("More keys")] if self.up else []
+    def bound_proof(self):
+        if not self.bound:
+            raise dr.UnboundField("no proof that the keyboard bound to the normal field just opened (fake)")
+        return PROOF
 
 
 class WarningSteps(unittest.TestCase):
@@ -439,19 +455,26 @@ class WarningSteps(unittest.TestCase):
         self.log_calls.append(mark)
         return []
 
-    def d7(self, up):
+    def d7(self, bound):
         self.toasts = [["toast text=A11Y warning"], []]  # the first start warns (control), the second does not
         self.status = iter([["No services"], ["Services: helper"]])
-        self.phone = A11yPhone(up)
+        self.phone = A11yPhone(bound)
         phone = self.phone
         phone.root = "/nowhere"
         return next(r for r in fl.a11y_and_overlay(phone) if r.ident == "D7")
 
-    def test_no_repeat_of_the_warning_counts_only_with_the_keyboard_on_the_screen(self):
-        r = self.d7(up=False)
-        self.assertEqual(r.status, "FAIL", r.summary)
-        self.assertIn("keyboard's strip was not on the screen in the second field", r.summary + " ".join(r.details))
-        self.assertEqual(self.d7(up=True).status, "PASS")  # positive control
+    def test_no_repeat_of_the_warning_counts_only_with_the_keyboard_bound_to_the_second_field(self):
+        r = self.d7(bound=False)
+        self.assertEqual(r.status, "GAP", r.summary)
+        self.assertIn("no proof that the keyboard bound to the normal field just opened", r.summary)
+        r = self.d7(bound=True)  # positive control
+        self.assertEqual(r.status, "PASS")
+        self.assertIn("binding of the second field: " + PROOF, r.details)
+
+    def test_the_rule_itself_fails_without_the_proof(self):  # a11y_warning_problems: no PASS without the binding, even if a caller passed none
+        p = dc.a11y_warning_problems("A11Y", ["toast"], [], None, ["Services: helper"])
+        self.assertEqual(p, ["no proof that the keyboard started its input in the second field: no repeat of the warning there proves nothing"])
+        self.assertEqual(dc.a11y_warning_problems("A11Y", ["toast"], [], PROOF, ["Services: helper"]), [])
 
     def test_a_repeat_of_the_warning_still_fails(self):
         self.toasts = [["toast text=A11Y warning"], ["toast text=A11Y warning"]]

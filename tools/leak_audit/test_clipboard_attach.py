@@ -1,6 +1,6 @@
 """D6 and D6e wait for the keyboard to have started its input in the helper's field, from the keyboard's own state in `dumpsys input_method`, instead of a fixed
 number of seconds (a copy that reaches the keyboard before that is judged by the field before). The parser is run on a section of a real dump (reference phone,
-Android 12), the wait on a phone that attaches late, never, or is still showing the field of the process before.
+Android 12); the wait itself (Run.field_attached, through the one owner of the binding) is tested in test_field_binding.
 Run: python3 -m unittest discover -s tools/leak_audit -p "test_*.py"  (make leak-audit-test)"""
 import os
 import sys
@@ -77,57 +77,15 @@ def run_with(phone):
 
 class ParserTest(unittest.TestCase):
     def test_a_real_dump_is_read(self):
-        self.assertEqual(dc.ime_input_state(REAL), {"started": True, "input_type": 0x81, "package": "taen.audit.helper", "pid": 17338})
+        self.assertEqual(dc.ime_input_state(REAL), {"service": "helium314.keyboard.latin.LatinIME", "started": True, "view_started": True, "visible": True,
+                                                    "input_type": 0x81, "package": "taen.audit.helper", "private": None, "pid": 17338})
 
     def test_a_dump_without_the_keyboard_section_is_none(self):
         self.assertIsNone(dc.ime_input_state("Current Input Method Manager state:\n  mCurId=x\n"))
 
-    def test_only_the_process_type_and_started_state_of_this_field_count(self):
-        state = dc.ime_input_state(REAL)
-        self.assertTrue(dc.keyboard_started_in(state, "taen.audit.helper", 17338, 0x81))
-        self.assertFalse(dc.keyboard_started_in(state, "taen.audit.helper", 17339, 0x81))  # the field of the process before
-        self.assertFalse(dc.keyboard_started_in(state, "taen.audit.helper", 17338, 0x1))  # another input type
-        self.assertFalse(dc.keyboard_started_in(state, "other.app", 17338, 0x81))
-        self.assertFalse(dc.keyboard_started_in(dc.ime_input_state(dump(started="false")), "taen.audit.helper", 17338, 0x81))
-        self.assertFalse(dc.keyboard_started_in(None, "taen.audit.helper", 17338, 0x81))
-
-
-class WaitTest(unittest.TestCase):
-    def setUp(self):
-        self.sleeps = []
-        self._sleep = dr.time.sleep
-        dr.time.sleep = lambda s: self.sleeps.append(s)
-
-    def tearDown(self):
-        dr.time.sleep = self._sleep
-
-    def test_it_returns_only_when_the_keyboard_has_started_in_the_new_process(self):
-        stale = dump(pid=17000)  # the keyboard is still in the field of the helper process before
-        phone = Phone([stale, stale, dump(pid=17338, input_type="0x1", package="taen.audit.helper"), dump()], pid="17338")
-        run_with(phone).field_attached("password")
-        self.assertEqual(phone.dump_calls, 4)  # waited through the stale state and through the right process with the wrong type
-        self.assertIn("am force-stop taen.audit.helper", phone.cmds)  # a new process for each field
-        self.assertEqual(phone.cmds.index("field password") > phone.cmds.index("am force-stop taen.audit.helper"), True)
-
-    def test_a_normal_field_is_the_input_type_1(self):
-        phone = Phone([dump(input_type="0x1")])
-        run_with(phone).field_attached("normal")
-        self.assertEqual(phone.dump_calls, 1)
-
-    def test_a_keyboard_that_never_attaches_raises_instead_of_passing(self):
-        phone = Phone([dump(pid=17000)])
-        real_time = dr.time.time
-        clock = iter(range(0, 1000))
-        dr.time.time = lambda: next(clock)  # one second per reading: the 20 second limit ends the wait
-        try:
-            with self.assertRaisesRegex(RuntimeError, "did not start its input"):
-                run_with(phone).field_attached("password", timeout=5)
-        finally:
-            dr.time.time = real_time
-
-    def test_a_helper_without_a_process_raises(self):
-        with self.assertRaisesRegex(RuntimeError, "no process"):
-            run_with(Phone([dump()], pid="")).field_attached("normal")
+    def test_the_started_state_type_and_package_are_read(self):
+        state = dc.ime_input_state(dump(pid=17000, input_type="0x1", package="other.app", started="false"))
+        self.assertEqual((state["started"], state["input_type"], state["package"], state["pid"]), (False, 0x1, "other.app", 17000))
 
 
 class CopyTest(unittest.TestCase):

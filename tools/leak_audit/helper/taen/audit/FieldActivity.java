@@ -37,12 +37,15 @@ import android.widget.TextView;
  * reads the content URI and logs "image received: type=... bytes=N sha256=..." (the receiver of the picture check)
  * focus=number: a number field; focus=numberpassword: a number field with the password variation (the keyboard's strip has no paste, select all or clear all there)
  * focus=visiblepassword, focus=webpassword: the other two password variations of a text field (the four password variations are textPassword, textVisiblePassword, textWebPassword, numberPassword)
+ * --es nonce MARK                      the focused field's privateImeOptions become "taen.audit.field=MARK": the audit passes a new mark for every field it opens, and
+ *                                       the keyboard's own state in dumpsys input_method then shows that it has started its input in THIS field, not the one before
  * --ez read true                      reads the primary clip while in front and logs it, and whether it is flagged sensitive (what another app can read)
  * --ez keyboard false                  no focus and no keyboard: a plain white screen (the control for the screenshot and recording checks)
  * --ez overlay true                     draws a small touchable overlay over a corner of the keyboard (tapjacking)
  * Logs only with tag AuditHelper. It has no network permission either.
  */
 public class FieldActivity extends Activity {
+    static final String FIELD_MARK = "taen.audit.field=";  // the same prefix as device_checks.FIELD_MARK (test_field_binding compares them)
     private View overlay;
     private BroadcastReceiver copyReceiver;
 
@@ -94,6 +97,8 @@ public class FieldActivity extends Activity {
         setContentView(root);
         String focus = getIntent().getStringExtra("focus");
         EditText target = "number".equals(focus) ? number : "numberpassword".equals(focus) ? numberPassword : "visiblepassword".equals(focus) ? visiblePassword : "webpassword".equals(focus) ? webPassword : "image".equals(focus) ? image :"password".equals(focus) ? password : "nolearn".equals(focus) ? nolearn : "autocorrect".equals(focus) ? autocorrect : "multiline".equals(focus) ? multiline : normal;
+        String mark = getIntent().getStringExtra("nonce");
+        if (mark != null) target.setPrivateImeOptions(FIELD_MARK + mark);  // the keyboard's own dump shows it (device_checks.binding_proof)
         if (getIntent().getBooleanExtra("keyboard", true)) {
             target.requestFocus();
         } else {
