@@ -102,7 +102,7 @@ PROOF = "bound (fake)"
 
 class FakePhone:
     """What the keyboard shows (`screen`, a list of nodes), the taps and the helper fields that were opened, in order. The keyboard is always bound to the field
-    opened last (bound_proof, bound_nodes); the binding itself, and readings without it, are tested in test_field_binding."""
+    opened last (bound_proof, which Proofs.nodes reads); the binding itself, and readings without it, are tested in test_field_binding."""
 
     def __init__(self, screen=()):
         self.screen = list(screen)
@@ -115,9 +115,6 @@ class FakePhone:
 
     def bound_proof(self):
         return PROOF
-
-    def bound_nodes(self):
-        return self.nodes(True), PROOF
 
     def tap(self, x, y):
         self.events.append(("tap", x, y))
@@ -386,7 +383,7 @@ class SecureClipboardSteps(unittest.TestCase):
         self.phone = None
         row = dict(start=[], expand_found=True, after=[], after_up=True, proof=PROOF)
         fakes = dict(set_clipboard_secure_fields=lambda run: setattr(self.phone, "secure_on", not self.phone.secure_on), set_pinned_copy_key=lambda *a, **k: None,
-                     expand_state=lambda run, focus, setting="", normalize=True: dict(row, after=["Clipboard"]) if focus == "normal" else dict(row, setting=setting, focus=focus),
+                     expand_state=lambda run, focus, setting="", normalize=True, proofs=None: dict(row, after=["Clipboard"]) if focus == "normal" else dict(row, setting=setting, focus=focus),
                      copy_from_password_field=lambda run, text: (True, text, True))
         self._patches = [mock.patch.object(fl, n, f) for n, f in fakes.items()]
         for p in self._patches:
@@ -471,10 +468,16 @@ class WarningSteps(unittest.TestCase):
         self.assertEqual(r.status, "PASS")
         self.assertIn("binding of the second field: " + PROOF, r.details)
 
-    def test_the_rule_itself_fails_without_the_proof(self):  # a11y_warning_problems: no PASS without the binding, even if a caller passed none
-        p = dc.a11y_warning_problems("A11Y", ["toast"], [], None, ["Services: helper"])
-        self.assertEqual(p, ["no proof that the keyboard started its input in the second field: no repeat of the warning there proves nothing"])
-        self.assertEqual(dc.a11y_warning_problems("A11Y", ["toast"], [], PROOF, ["Services: helper"]), [])
+    def test_no_pass_without_the_proof_and_what_was_seen_decides_first(self):  # a11y_warning_problems lists what was seen; the missing proof is bound_verdict's
+        clean = dc.a11y_warning_problems("A11Y", ["toast"], [], ["Services: helper"])
+        self.assertEqual(clean, [])
+        self.assertEqual(dc.bound_verdict("D7", "t", clean, ["second field: no proof"], "ok").status, "GAP")
+        self.assertEqual(dc.bound_verdict("D7", "t", clean, [], "ok").status, "PASS")  # positive control: the same reading with the proof
+        repeat = dc.a11y_warning_problems("A11Y", ["toast"], ["toast again"], ["Services: helper"])
+        self.assertEqual(repeat, ["the warning repeated on the second start of input in a normal field (control)"])
+        self.assertEqual(dc.bound_verdict("D7", "t", repeat, ["second field: no proof"], "ok").status, "FAIL")
+        for seen, status in (([], []), (["toast"], [])):  # no first warning, no status line: seen in readings that need no proof of the second field
+            self.assertEqual(dc.bound_verdict("D7", "t", dc.a11y_warning_problems("A11Y", seen, [], status), ["second field: no proof"], "ok").status, "FAIL", (seen, status))
 
     def test_a_repeat_of_the_warning_still_fails(self):
         self.toasts = [["toast text=A11Y warning"], ["toast text=A11Y warning"]]

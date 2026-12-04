@@ -440,20 +440,19 @@ def a11y_and_overlay(run):
     seen = toasts_since(run, mark, a11y_needle)
     title = "Accessibility warning: a service that can read the screen triggers the toast once and the status line; no toast without the change"
 
-    def no_repeat():
-        # control: a second start of input with the same service does not warn again (the warning is for a change of the set)
-        mark2 = helper_mark(run)
-        run.field("normal")
-        time.sleep(5)
-        again = toasts_since(run, mark2, a11y_needle)
-        again_bound = run.bound_proof()  # the keyboard started its input in this second field and is still there after the read: no toast then means it did not warn
-        status = privacy_status_texts(run, (none_line, some_prefix))
-        status_some = [t for t in status if some_prefix in t]
-        problems = dc.a11y_warning_problems(a11y_needle, seen, again, again_bound, status_some)
-        return verdict("D7", title, problems,
-                       "toast: %s; no repeat on the second start; status: %r" % (seen[0].split("text=")[-1][:90] if seen else None, status_some[0][:80] if status_some else None),
-                       ["toast: %s" % [l[-130:] for l in seen[:1]], "status: %s" % status_some[:1], "binding of the second field: %s" % again_bound])
-    out += gap_without_binding("D7", title, no_repeat)
+    # control: a second start of input with the same service does not warn again (the warning is for a change of the set)
+    proofs = dr.Proofs(run)
+    mark2 = helper_mark(run)
+    run.field("normal")
+    time.sleep(5)
+    again = toasts_since(run, mark2, a11y_needle)
+    proofs.take("binding of the second field")  # the keyboard started its input in this second field and is still there after the read: no toast then means it did not warn
+    status = privacy_status_texts(run, (none_line, some_prefix))
+    status_some = [t for t in status if some_prefix in t]
+    problems = dc.a11y_warning_problems(a11y_needle, seen, again, status_some)
+    out.append(dc.bound_verdict("D7", title, problems, proofs.missing,
+                                "toast: %s; no repeat on the second start; status: %r" % (seen[0].split("text=")[-1][:90] if seen else None, status_some[0][:80] if status_some else None),
+                                ["toast: %s" % [l[-130:] for l in seen[:1]], "status: %s" % status_some[:1]] + proofs.lines))
     # what that service could read (information, a limitation the keyboard can only warn about)
     mark3 = helper_mark(run)
     run.field("normal")
@@ -463,7 +462,7 @@ def a11y_and_overlay(run):
     ev = [l for l in lines_since(helper_log(run), mark3) if "a11y" in l and ("abc" in l or "xyz" in l or "\u2022" in l)]
     out.append(Result("D7i", "What an enabled reading service sees of typing (limitation, PRIVACY.md 'What a keyboard cannot protect against')", INFO,
                       "%d event line(s) with typed text from the helper's log" % len(ev), [l[-150:] for l in ev[:8]]))
-    out += gap_without_binding("D7o", OVERLAY_TITLE, lambda: overlay_warning_checks(run, overlay_needle))
+    out += overlay_warning_checks(run, overlay_needle)
     d.sh("settings put secure enabled_accessibility_services ''; settings put secure accessibility_enabled 0")
     d.sh("am force-stop %s" % HELPER)
     return out
@@ -472,22 +471,13 @@ def a11y_and_overlay(run):
 OVERLAY_TITLE = "Overlay warning: a tap on a keyboard covered by another window shows the warning, a tap without an overlay does not"
 
 
-def gap_without_binding(ident, title, check):
-    """Runs one check (a Result or a list of them) whose negative readings are taken through Run.bound_proof/bound_nodes. Without the proof that the keyboard
-    was bound to the field of the reading the check is a GAP (a tooling miss), never a PASS; the other checks of the same step still run."""
-    try:
-        out = check()
-    except dr.UnboundField as e:
-        return [Result(ident, title, GAP, "no reading: %s" % e)]
-    return out if isinstance(out, list) else [out]
-
-
 def overlay_warning_checks(run, overlay_needle):
     """D7o: first without an overlay (control), then with the helper's touch-through window over the keyboard. A warning without any overlay is a FAIL
     of its own row (D7o-c) even when no untrusted overlay could be had and D7o itself is a GAP. The control's "no toast" counts only with the keyboard bound
-    to the control field from its start until after the read (Run.bound_proof; else UnboundField, a GAP)."""
+    to the control field from its start until after the read (Run.bound_proof); without it the row is a GAP unless a warning was seen (dc.bound_verdict)."""
     d = run.dev
     out = []
+    proofs = dr.Proofs(run)
     d.sh("appops set %s SYSTEM_ALERT_WINDOW allow" % HELPER)
     run.field("normal")
     time.sleep(3)  # the first tap right after a uiautomator dump can be lost: wait, then tap three times
@@ -498,22 +488,19 @@ def overlay_warning_checks(run, overlay_needle):
     time.sleep(3)
     none = toasts_since(run, mark4, overlay_needle)
     typed = [l for l in lines_since(helper_log(run), mark4) if "a11y type=16 " in l and "class=android.widget.EditText" in l]  # TYPE_VIEW_TEXT_CHANGED
-    control_bound = "binding of the control field: %s" % run.bound_proof()
+    proofs.take("binding of the control field")
     mark_overlay = helper_mark(run)
     starts = add_untrusted_overlay(run)
     time.sleep(3)
     if starts is None:
         out.append(Result("D7o", OVERLAY_TITLE, GAP,
                           "not run: Android marked the helper's overlay window trusted (or showed none) in all %d starts; a touch under a trusted window carries no obscured flag, so there is nothing to warn about" % OVERLAY_TRIES,
-                          ["control (no overlay): %s" % none[:1], control_bound]))
-        title = "Overlay warning control: a tap on the keyboard with no overlay shows no warning"
-        if none:
-            out.append(verdict("D7o-c", title, ["overlay warning without any overlay (control): %s" % none[:1]], ""))
-        elif not typed:
-            # positive control: "no warning" says something only when the taps reached the keyboard (a key tap types into the helper's field)
-            out.append(Result("D7o-c", title, GAP, "no warning toast, but the three taps did not reach the keyboard (no text change in the helper's field), so the absence proves nothing", []))
-        else:
-            out.append(verdict("D7o-c", title, [], "three taps on the keyboard with no overlay window typed %d change(s) into the field: no warning toast" % len(typed), [control_bound]))
+                          ["control (no overlay): %s" % none[:1]] + proofs.lines + proofs.missing))
+        problems = [dc.Leak("overlay warning without any overlay (control): %s" % none[:1])] if none else []
+        # positive control: "no warning" says something only when the taps reached the keyboard (a key tap types into the helper's field)
+        unread = [] if typed else ["no warning toast, but the three taps did not reach the keyboard (no text change in the helper's field), so the absence proves nothing"]
+        out.append(dc.bound_verdict("D7o-c", "Overlay warning control: a tap on the keyboard with no overlay shows no warning", problems, proofs.missing + unread,
+                                    "three taps on the keyboard with no overlay window typed %d change(s) into the field: no warning toast" % len(typed), proofs.lines))
     else:
         mark5 = helper_mark(run)
         for _ in range(3):
@@ -524,18 +511,16 @@ def overlay_warning_checks(run, overlay_needle):
         added = any("overlay added" in l for l in lines_since(helper_log(run), mark_overlay))  # this run's overlay, not a line of an earlier session in the log
         problems = []
         if none:
-            problems.append("overlay warning without any overlay (control)")
+            problems.append(dc.Leak("overlay warning without any overlay (control)"))
         if not added:
             problems.append("the helper's overlay window was not added (appop?)")
         if not seen2:
-            problems.append("no overlay warning toast after a tap on the covered keyboard")
-        if not problems and not typed:  # the control taps (no overlay) typed nothing: "no toast" does not show that the keyboard was tapped, only that the pass is not proven
-            out.append(Result("D7o", OVERLAY_TITLE, GAP,
-                              "the three control taps without an overlay did not reach the keyboard (no text change in the helper's field), so the absence of a warning proves nothing", [control_bound]))
-            return out
-        out.append(verdict("D7o", OVERLAY_TITLE, problems,
-                           "overlay over a keyboard corner (300x150 px, an untrusted window, start %d): toast %r; without the overlay: no toast" % (starts, seen2[0].split("text=")[-1][:70] if seen2 else None),
-                           ["with overlay: %s" % [l[-120:] for l in seen2[:1]], "control (no overlay): %s" % none[:1], control_bound]))
+            problems.append(dc.Leak("no overlay warning toast after a tap on the covered keyboard"))
+        # the control taps (no overlay) typed nothing: "no toast" does not show that the keyboard was tapped, only that the pass is not proven
+        unread = [] if typed or problems else ["the three control taps without an overlay did not reach the keyboard (no text change in the helper's field), so the absence of a warning proves nothing"]
+        out.append(dc.bound_verdict("D7o", OVERLAY_TITLE, problems, proofs.missing + unread,
+                                    "overlay over a keyboard corner (300x150 px, an untrusted window, start %d): toast %r; without the overlay: no toast" % (starts, seen2[0].split("text=")[-1][:70] if seen2 else None),
+                                    ["with overlay: %s" % [l[-120:] for l in seen2[:1]], "control (no overlay): %s" % none[:1]] + proofs.lines))
     return out
 
 
@@ -544,28 +529,40 @@ def clipboard_restart_check(run):
     not take that clip into its history: at start there is no field context to tell. Found on 2026-11-12: ClipboardHistoryManager.onCreate
     calls fetchPrimaryClip(), which stores the clip that is on the system clipboard at that moment."""
     d = run.dev
+    proofs, unread = dr.Proofs(run), []
     d.sh("am force-stop %s" % run.pkg)
     time.sleep(2)
     d.sh("ime set %s/helium314.keyboard.latin.LatinIME" % run.pkg)
     run.field("normal")
     time.sleep(3)
     entries = run.clipboard_entries()
-    opened = bool(d.find("Close clipboard history", windows=True))  # positive control: an empty list is only evidence when the history is on screen
+    if not d.find("Close clipboard history", windows=True):  # positive control: an empty list is only evidence when the history is on screen
+        unread.append("the clipboard history did not open after the service restart: %s" % "; ".join(d.texts(True)[:8]))
     run.close_clipboard()
-    if not opened:
-        raise RuntimeError("the clipboard history did not open after the service restart: %s" % "; ".join(d.texts(True)[:8]))
-    proofs = ["first field after the restart: %s" % run.bound_proof()]  # the restarted service has started its input (its start-up read of the clip is behind it)
+    proofs.take("first field after the restart")  # the restarted service has started its input (its start-up read of the clip is behind it)
     # the system may report the old clip to the restarted service some seconds later: look again after a new input start and a pause
     run.field("normal")
     time.sleep(8)
     later = run.clipboard_entries()
+    if not d.find("Close clipboard history", windows=True):
+        unread.append("the clipboard history did not open in the second field: %s" % "; ".join(d.texts(True)[:8]))
     run.close_clipboard()
-    proofs.append("second field: %s" % run.bound_proof())
+    proofs.take("second field")
     entries = entries + [t for t in later if t not in entries]
     stored = any(CANARIES["clip_password"] in t for t in entries)
-    problems = ["the clip copied in a password field was stored in the history when the keyboard service restarted (entries: %s)" % entries] if stored else []
-    return verdict("D6b", "Clipboard at service start: a clip left on the system clipboard from a password field is not taken into the history", problems,
-                   "the history after a service restart holds %s" % entries, ["entries: %s" % entries] + proofs)
+    problems = [dc.Leak("the clip copied in a password field was stored in the history when the keyboard service restarted (entries: %s)" % entries)] if stored else []
+    return dc.bound_verdict("D6b", "Clipboard at service start: a clip left on the system clipboard from a password field is not taken into the history", problems, proofs.missing + unread,
+                            "the history after a service restart holds %s" % entries, ["entries: %s" % entries] + proofs.lines)
+
+
+def history_of_copies(run):
+    """D6e and D6f: the history in a new normal field, read whatever the proofs of the copies say. Returns (entries, shown, unread): a history that did not open
+    is evidence that could not be read (a GAP, unless a copy that must not be kept is in the entries all the same)."""
+    run.field("normal")
+    entries = run.clipboard_entries()
+    shown = bool(run.dev.find("Close clipboard history", windows=True))
+    run.close_clipboard()
+    return entries, shown, [] if shown else ["the clipboard history did not open: an empty list proves nothing"]
 
 
 RACE_DELAYS_MS = (0, 150)  # the helper copies this long after its activity was created: before the keyboard has started its input in the field (it starts 0.3 to 0.6 s later)
@@ -575,26 +572,23 @@ def clipboard_race_check(run):
     """D6e: a copy that is made while a password field takes the focus, and so reaches the keyboard before it has started its input there, is not stored.
     Found on the reference phone: copied at once when the password field opened, the text was stored in the history (the keyboard still took the field
     before it for the field of the copy); copied 300 ms later it was not. The control: the same steps in a normal field are stored.
-    Each copy counts only with the proof that the keyboard then started its input in the field the copy was made in (Run.bound_proof, its own mark): without
-    it a password copy is missing from the history because the keyboard never saw its field (UnboundField: a GAP, never a PASS)."""
-    d = run.dev
-    password_canaries, control_canaries, proofs = [], [], []
+    Each copy passes only with the proof that the keyboard then started its input in the field the copy was made in (Run.bound_proof, its own mark): without
+    it a password copy may be missing from the history because the keyboard never saw its field. The history is read whatever the proofs say: a password copy
+    in it is a FAIL (the field before took it), a missing proof otherwise a GAP (dc.bound_verdict)."""
+    password_canaries, control_canaries, proofs = [], [], dr.Proofs(run)
     for i, delay in enumerate(RACE_DELAYS_MS):
         control, secret = CANARIES["clip_race_ctl"] + str(i), CANARIES["clip_race_pw"] + str(i)
         for focus, text, kept in (("normal", control, control_canaries), ("password", secret, password_canaries)):
-            proofs.append("field before %s: %s" % (text, run.field_attached("normal")))  # the field before is a plain one, with the keyboard started in it
+            proofs.take("field before %s" % text, lambda: run.field_attached("normal"))  # the field before is a plain one, with the keyboard started in it
             run.field(focus, copy=text, delay=delay)  # the helper copies `delay` ms after the field was created, timed on the phone; the binding is read after it
             time.sleep(delay / 1000.0 + 3.5)
-            proofs.append("field of %s: %s" % (text, run.bound_proof()))
+            proofs.take("field of %s" % text)
             kept.append(text)
-    run.field("normal")
-    entries = run.clipboard_entries()
-    shown = bool(d.find("Close clipboard history", windows=True))
-    run.close_clipboard()
+    entries, shown, unread = history_of_copies(run)
     problems = dc.clipboard_race_problems(entries, shown, password_canaries, control_canaries)
-    return verdict("D6e", "Clipboard race: a copy that reaches the keyboard before it has started in the password field it was made in is not stored, the same copy in a normal field is", problems,
-                   "copies %s ms after the field was created: %d in a normal field are in the history, %d in a password field are not" % (
-                       "/".join(str(x) for x in RACE_DELAYS_MS), len(control_canaries), len(password_canaries)), ["entries: %s" % entries] + proofs)
+    return dc.bound_verdict("D6e", "Clipboard race: a copy that reaches the keyboard before it has started in the password field it was made in is not stored, the same copy in a normal field is",
+                            problems, proofs.missing + unread, "copies %s ms after the field was created: %d in a normal field are in the history, %d in a password field are not" % (
+                                "/".join(str(x) for x in RACE_DELAYS_MS), len(control_canaries), len(password_canaries)), ["entries: %s" % entries] + proofs.lines)
 
 
 MOVE_ON_AFTER_S = 1.0  # a normal field opens this long after the first one: the keyboard has started in the first (0.3 to 0.6 s) and the 1.5 s wait is not over
@@ -606,29 +600,26 @@ def clipboard_move_on_check(run):
     The control: the same steps with a normal field first are stored.
     Both fields carry marks (Run.field_command) and both starts stay in one shell command, so the phone times the move. Each copy counts only with the proof
     that the keyboard started its input in the first field before the second opened (the first field's own line in the helper's log, Run.started_before) and
-    then in the second (Run.bound_proof); without them the row is a GAP, never a PASS."""
+    then in the second (Run.bound_proof); without them the row passes never: a password copy in the history is a FAIL, else it is a GAP (dc.bound_verdict)."""
     d = run.dev
-    password_canaries, control_canaries, proofs = [], [], []
+    password_canaries, control_canaries, proofs = [], [], dr.Proofs(run)
     for i in range(2):
         control, secret = CANARIES["clip_move_ctl"] + str(i), CANARIES["clip_move_pw"] + str(i)
         for focus, text, kept in (("normal", control, control_canaries), ("password", secret, password_canaries)):
-            proofs.append("field before %s: %s" % (text, run.field_attached("normal")))
+            proofs.take("field before %s" % text, lambda: run.field_attached("normal"))
             first_mark, first = run.field_command(focus, copy=text, delay=0, trace=True)
             second_mark, second = run.field_command("normal")
             d.sh("%s; sleep %s; %s" % (first, MOVE_ON_AFTER_S, second))
             time.sleep(4.5)
             run.await_field("normal", second_mark)
-            proofs.append("first field of %s: %s" % (text, run.started_before(focus, first_mark, second_mark)))
-            proofs.append("second field after %s: %s" % (text, run.bound_proof()))
+            proofs.take("first field of %s" % text, lambda: run.started_before(focus, first_mark, second_mark))
+            proofs.take("second field after %s" % text)
             kept.append(text)
-    run.field("normal")
-    entries = run.clipboard_entries()
-    shown = bool(d.find("Close clipboard history", windows=True))
-    run.close_clipboard()
+    entries, shown, unread = history_of_copies(run)
     problems = dc.clipboard_race_problems(entries, shown, password_canaries, control_canaries)
-    return verdict("D6f", "Clipboard move-on: a copy made as a password field opens is not stored when a normal field opens within the wait, the same steps starting in a normal field are", problems,
-                   "%d copies that began in a normal field are in the history, %d that began in a password field are not (a normal field opened %s s later)" % (
-                       len(control_canaries), len(password_canaries), MOVE_ON_AFTER_S), ["entries: %s" % entries] + proofs)
+    return dc.bound_verdict("D6f", "Clipboard move-on: a copy made as a password field opens is not stored when a normal field opens within the wait, the same steps starting in a normal field are",
+                            problems, proofs.missing + unread, "%d copies that began in a normal field are in the history, %d that began in a password field are not (a normal field opened %s s later)" % (
+                                len(control_canaries), len(password_canaries), MOVE_ON_AFTER_S), ["entries: %s" % entries] + proofs.lines)
 
 
 def clipboard_entry_pin(d, pkg):
@@ -717,20 +708,23 @@ def strip_in(nodes, pkg):
     return [x["text"] or x["desc"] for x in nodes if x["pkg"].startswith(pkg) and (x["text"] or x["desc"])]
 
 
-def expand_state(run, focus, setting="", normalize=True):
+def expand_state(run, focus, setting="", normalize=True, proofs=None):
     """The toolbar of a field: the toolbar-only keys on the screen when the field has started, whether it has an expand key ("More keys", in a password field the
     incognito sign), and the toolbar-only keys after one tap on it. A password field starts right after a normal field that left its toolbar open: the policy has
-    to close it, so the password field is not normalized (that would tap the arrow and close it for the policy)."""
+    to close it, so the password field is not normalized (that would tap the arrow and close it for the policy). Both readings record their binding proof in
+    `proofs` (D6c's collector; a new one when none is given)."""
+    proofs = dr.Proofs(run) if proofs is None else proofs
+    where = "binding, %s field with clipboard keys %s" % (focus, setting)
     run.field("normal")
     run.toolbar_open()
     run.field(focus, normalize=normalize)
-    nodes, _ = run.bound_nodes()  # one dump, with the keyboard bound to this field: the start keys and the expand key are of the same moment
+    nodes, _ = proofs.nodes(where + ", when it started")  # one dump, with the keyboard bound to this field: the start keys and the expand key are of the same moment
     start = toolbar_keys_in(nodes, run.pkg)
     expand = key_in(nodes, run.pkg, "More keys")
     if expand:
         run.dev.tap(expand["cx"], expand["cy"])
         time.sleep(1.2)
-    nodes, proof = run.bound_nodes()  # still bound to this field after the tap, and its strip drawn in that dump
+    nodes, proof = proofs.nodes(where + ", after the tap on its expand key")  # still bound to this field after the tap, and its strip drawn in that dump
     return {"setting": setting, "focus": focus, "start": start, "expand_found": bool(expand), "after": toolbar_keys_in(nodes, run.pkg),
             "after_up": dc.strip_is_up(strip_in(nodes, run.pkg)), "proof": proof}
 
@@ -768,10 +762,10 @@ def set_pinned_copy_key(run, pinned):
     time.sleep(1.5)
 
 
-def keyboard_view(run):
-    """From one dump of the screen taken while the keyboard is bound to the field opened last (Run.bound_nodes): the text of the clipboard suggestion on the strip
-    (None when none is shown), every text of the keyboard window and the binding proof. Raises UnboundField without the proof."""
-    nodes, proof = run.bound_nodes()
+def keyboard_view(run, proofs=None, label="binding"):
+    """From one dump of the screen taken while the keyboard is bound to the field opened last (Proofs.nodes): the text of the clipboard suggestion on the strip
+    (None when none is shown), every text of the keyboard window and the binding proof (None without it; the reason is in `proofs`)."""
+    nodes, proof = (dr.Proofs(run) if proofs is None else proofs).nodes(label)
     chip = next((x for x in nodes if x["id"] == "clipboard_suggestion_text"), None)
     return (chip["text"] if chip else None), strip_in(nodes, run.pkg), proof
 
@@ -796,24 +790,26 @@ def secure_clipboard_check(run):
     field has no paste key on its strip, a plain number field has it (control). On: the number password field has paste, select all and clear all. In both states no
     password variation (text, visible, web, number) shows toolbar keys when the field starts after a field that left the toolbar open, and its expand key opens
     nothing; the plain field's expand key opens the toolbar (control). With the setting on and a Copy key pinned, a copy made in a password field reaches the system
-    clipboard flagged sensitive and never enters the history (the earlier normal copy of D6 is still there: positive control). Setting and pin are put back."""
+    clipboard flagged sensitive and never enters the history (the earlier normal copy of D6 is still there: positive control). Setting and pin are put back.
+    Every screen reading records its binding proof; a key or toolbar seen in a reading without one still FAILs (dc.bound_verdict)."""
     d = run.dev
+    proofs = dr.Proofs(run)
 
-    def keys_of(focus):
-        """The strip keys of the field in one dump taken with the keyboard bound to it, whether its strip was drawn then, and the binding proof."""
+    def keys_of(focus, setting):
+        """The strip keys of the field in one dump taken with the keyboard bound to it, and whether its strip was drawn then."""
         run.field(focus)
-        nodes, proof = run.bound_nodes()
-        return {k: bool(key_in(nodes, run.pkg, k)) for k in dc.NUMBER_PASSWORD_KEYS}, dc.strip_is_up(strip_in(nodes, run.pkg)), proof
+        nodes, _ = proofs.nodes("binding, %s field with the setting %s" % (focus, setting))
+        return {k: bool(key_in(nodes, run.pkg, k)) for k in dc.NUMBER_PASSWORD_KEYS}, dc.strip_is_up(strip_in(nodes, run.pkg))
 
-    control = keys_of("number")[0]["Paste"]
-    off_keys, off_up, off_proof = keys_of("numberpassword")
+    control = keys_of("number", "off")[0]["Paste"]
+    off_keys, off_up = keys_of("numberpassword", "off")
     off_has = off_keys["Paste"]
-    control_toolbar = expand_state(run, "normal")
-    toolbars = [expand_state(run, f, "off", normalize=False) for f in PASSWORD_FOCUSES]
+    control_toolbar = expand_state(run, "normal", "off", proofs=proofs)
+    toolbars = [expand_state(run, f, "off", normalize=False, proofs=proofs) for f in PASSWORD_FOCUSES]
     set_clipboard_secure_fields(run)
     try:
-        on_keys = keys_of("numberpassword")[0]
-        toolbars += [expand_state(run, f, "on", normalize=False) for f in PASSWORD_FOCUSES]
+        on_keys = keys_of("numberpassword", "on")[0]
+        toolbars += [expand_state(run, f, "on", normalize=False, proofs=proofs) for f in PASSWORD_FOCUSES]
         try:
             set_pinned_copy_key(run, True)
             shown, copied, sensitive = copy_from_password_field(run, CANARIES["clip_secure"])
@@ -827,12 +823,11 @@ def secure_clipboard_check(run):
         set_clipboard_secure_fields(run)
     problems = dc.secure_clipboard_problems(control, off_has, off_up, on_keys, toolbars, control_toolbar, shown, copied, sensitive, history, CANARIES["clip_secure"], kept_control,
                                             never_kept=(CANARIES["clip_password"], CANARIES["clip_sensitive"]))
-    return verdict("D6c", "Clipboard keys in password fields: off by default, on gives a number password field paste, select all and clear all; no password field shows the toolbar; a copy from a password field is flagged sensitive and never kept", problems,
-                   "paste key: plain number field %s, number password off %s; on: %s; toolbar keys in %d password field starts (4 variations, setting off and on) and after their expand key: none, the plain field's expand key opens them (%s); the pinned-Copy copy is sensitive %s and not in the history %s" % (
-                       control, off_has, on_keys, len(toolbars), control_toolbar["after"], sensitive, history),
-                   ["history: %s" % history, "copied: %r" % copied, "toolbars: %s" % [{k: v for k, v in t.items() if k != "proof"} for t in toolbars],
-                    "binding, number password field with the setting off: %s" % off_proof]
-                   + ["binding, %s field with clipboard keys %s, after the tap on its expand key: %s" % (t["focus"], t["setting"], t["proof"]) for t in toolbars])
+    return dc.bound_verdict("D6c", "Clipboard keys in password fields: off by default, on gives a number password field paste, select all and clear all; no password field shows the toolbar; a copy from a password field is flagged sensitive and never kept",
+                            problems, proofs.missing,
+                            "paste key: plain number field %s, number password off %s; on: %s; toolbar keys in %d password field starts (4 variations, setting off and on) and after their expand key: none, the plain field's expand key opens them (%s); the pinned-Copy copy is sensitive %s and not in the history %s" % (
+                                control, off_has, on_keys, len(toolbars), control_toolbar["after"], sensitive, history),
+                            ["history: %s" % history, "copied: %r" % copied, "toolbars: %s" % [{k: v for k, v in t.items() if k != "proof"} for t in toolbars]] + proofs.lines)
 
 
 def set_suggest_clipboard(run):
@@ -852,30 +847,32 @@ def secure_suggestion_check(run):
     """D6d: with "Suggest clipboard content" and "Clipboard keys in password fields" on, a normal copy is offered as a clipboard suggestion in the next normal field
     (control), and a copy made in a password field with the Copy key pinned to its strip (the keyboard's own copy, flagged sensitive; see set_pinned_copy_key) is not
     offered there, neither as text nor as stars. The next field is the one that reads the system clip right after the copy; the field opened after it is looked at
-    too. Each look is one dump taken with the keyboard bound to that field (keyboard_view; else UnboundField, a GAP). Both settings and the pin are put back."""
+    too. Each look is one dump taken with the keyboard bound to that field (keyboard_view); a chip or the copy seen in a look without the proof still FAILs, a
+    look without it is otherwise a GAP (dc.bound_verdict). Both settings and the pin are put back."""
+    proofs = dr.Proofs(run)
     set_suggest_clipboard(run)
     set_clipboard_secure_fields(run)
     try:
         run.field("normal", copy=CANARIES["clip_suggest"], delay=500)
         time.sleep(1.5)
         run.field("normal")
-        control_chip = keyboard_view(run)[0]
+        control_chip = keyboard_view(run, proofs, "binding of the control field")[0]
         try:
             set_pinned_copy_key(run, True)
             shown, copied, sensitive = copy_from_password_field(run, CANARIES["clip_secure_suggest"])
-            chip_next, strip_next, proof_next = keyboard_view(run)  # the field the read opened, before any other field opens
+            chip_next, strip_next, _ = keyboard_view(run, proofs, "binding of the next field")  # the field the read opened, before any other field opens
         finally:
             set_pinned_copy_key(run, False)
         run.field("normal")
-        chip_after, strip_after, proof_after = keyboard_view(run)
+        chip_after, strip_after, _ = keyboard_view(run, proofs, "binding of the field after it")
     finally:
         set_clipboard_secure_fields(run)
         set_suggest_clipboard(run)
     problems = dc.secure_suggestion_problems(control_chip, copied, sensitive, chip_next, strip_next, chip_after, strip_after, CANARIES["clip_secure_suggest"], CANARIES["clip_suggest"])
-    return verdict("D6d", "Clipboard suggestion: a copy made in a password field (flagged sensitive) is never offered in the next field; a normal copy is (control)", problems,
-                   "normal copy offered as %r; the password copy (sensitive %s) is offered as %r in the next field and %r in the one after it" % (control_chip, sensitive, chip_next, chip_after),
-                   ["strip of the next field after the password copy: %s" % strip_next, "strip of the field after it: %s" % strip_after, "copied: %r" % copied,
-                    "pinned Copy key on the password field's strip: %s" % shown, "binding of the next field: %s" % proof_next, "binding of the field after it: %s" % proof_after])
+    return dc.bound_verdict("D6d", "Clipboard suggestion: a copy made in a password field (flagged sensitive) is never offered in the next field; a normal copy is (control)", problems, proofs.missing,
+                            "normal copy offered as %r; the password copy (sensitive %s) is offered as %r in the next field and %r in the one after it" % (control_chip, sensitive, chip_next, chip_after),
+                            ["strip of the next field after the password copy: %s" % strip_next, "strip of the field after it: %s" % strip_after, "copied: %r" % copied,
+                             "pinned Copy key on the password field's strip: %s" % shown] + proofs.lines)
 
 
 def language_key_check(run):

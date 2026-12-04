@@ -5,8 +5,8 @@
   python3 tools/leak_audit device  [--serial S] [--out DIR]    scripted session on a phone       (make leak-audit-device)
 
 All sections go to one report, DIR/leak-audit-report.md (DIR/results.json holds the raw results). The exit status is 1 when any
-check FAILs, and when the network checks are GAPs over adb on Wi-Fi and the release "may pass" rule is not met (the report line says why);
-any other GAP is a named check that could not be run and does not change the status."""
+check FAILs, when the network checks are GAPs over adb on Wi-Fi and the release "may pass" rule is not met, and when any other device
+check is a GAP that is not one of the accepted GAPs (model.ACCEPTED_GAPS); the report line says why."""
 import argparse
 import os
 import sys
@@ -57,10 +57,14 @@ def main(argv):
     for r in results:
         print(r)
     print("report: " + os.path.join(args.out, "leak-audit-report.md"))
+    blocked = False
     if store.release_may_pass() is False:  # network GAPs over Wi-Fi without the static proof on the same APK
         print("the release may NOT pass: " + store.network_gap_line())
-        return 1
-    return 1 if any(r.status == FAIL for r in results) else 0
+        blocked = True
+    if store.gap_gate_line():  # any other device GAP that is not accepted (model.ACCEPTED_GAPS), such as a privacy check without its binding proof
+        print("the release may NOT pass: " + store.gap_gate_line())
+        blocked = True
+    return 1 if blocked or any(r.status == FAIL for r in results) else 0
 
 
 def git_head():

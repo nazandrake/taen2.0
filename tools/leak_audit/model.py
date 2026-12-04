@@ -6,6 +6,19 @@ import time
 PASS, FAIL, GAP, INFO = "PASS", "FAIL", "GAP", "INFO"
 NEEDS_USB = "needs USB: switches Wi-Fi off"  # summary of a network check that was not run over adb on Wi-Fi
 
+# The only device GAPs a release may pass with (BUILDING.md section 9): (id, start of the summary). Any other device GAP, such as a privacy check without its
+# binding proof (D6, D6b-D6f, D7, D7o), makes the run exit 1 (Store.gap_gate_line).
+ACCEPTED_GAPS = (
+    ("V0", "no model directory"),  # the voice checks on a machine without the voice model
+    ("D3r", "not run: the release build is not debuggable"),  # run-as cannot read a non-debuggable app's data; the audit twin's D3 and D13b cover the same code
+    ("D1", NEEDS_USB), ("T-D1", NEEDS_USB), ("D1r", NEEDS_USB),  # network over adb on Wi-Fi: only with the static proof on the same APK (network_gap_line)
+)
+ACCEPTED_GAPS_TEXT = "V0 without the voice model, D3r, D1/T-D1/D1r over Wi-Fi with the static proof"
+
+
+def gap_accepted(ident, summary):
+    return any(ident == i and summary.startswith(s) for i, s in ACCEPTED_GAPS)
+
 
 class Result:
     """One check. status: PASS, FAIL (a leak or a broken invariant), GAP (could not be verified here, named) or INFO (a list, no verdict)."""
@@ -69,6 +82,13 @@ class Store:
         why = ["%s %s" % (i, status.get(i, "missing")) for i in ("S1", "S3", "S8")] + ([] if same else ["static run not on the same APK as the device session"])
         return "Network (%s) is GAP over Wi-Fi (needs USB) and the static proof is NOT met (%s): a release may NOT pass with these GAPs." % (ids, "; ".join(why))
 
+    def gap_gate_line(self):
+        """One line when the device section has a GAP that is not an accepted one (ACCEPTED_GAPS): then a release may not pass. None otherwise."""
+        ids = [r["id"] for r in self.data.get("device", {}).get("results", []) if r["status"] == GAP and not gap_accepted(r["id"], r["summary"])]
+        if not ids:
+            return None
+        return "Device check(s) %s are GAP and not among the accepted GAPs (%s): a release may NOT pass." % (", ".join(ids), ACCEPTED_GAPS_TEXT)
+
     def report(self):
         lines = ["# Taen leak audit report", ""]
         counts = {}
@@ -97,9 +117,9 @@ class Store:
         total = {s: sum(v for (sec, st), v in counts.items() if st == s and sec != "selftest") for s in (PASS, FAIL, GAP, INFO)}
         lines.insert(2, "Totals (static + device): PASS %(PASS)d, FAIL %(FAIL)d, GAP %(GAP)d, INFO %(INFO)d" % total)
         lines.insert(3, "")
-        gap_line = self.network_gap_line()
-        if gap_line:
-            lines[4:4] = [gap_line, ""]
+        for gap_line in (self.gap_gate_line(), self.network_gap_line()):
+            if gap_line:
+                lines[4:4] = [gap_line, ""]
         with open(os.path.join(self.out_dir, "leak-audit-report.md"), "w") as f:
             f.write("\n".join(lines) + "\n")
         return total

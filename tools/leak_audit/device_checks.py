@@ -4,6 +4,8 @@ import re
 import tarfile
 import zlib
 
+from model import GAP, Result, verdict
+
 # What the scripted session types, copies or sets. Chosen so that no word list, log line or system text contains them by accident.
 CANARIES = {
     "latin": "qzxjvkw",              # typed on the English layout in a normal field, twice (learned)
@@ -203,6 +205,22 @@ def binding_proof(state, package, mark):
     return "keyboard input and view started in %s field %s (inputType 0x%x), window shown" % (package, mark, state["input_type"] or 0)
 
 
+class Leak(str):
+    """A problem that is leak evidence: a canary, chip, key, toolbar or warning seen in what was read that breaks a privacy rule. bound_verdict FAILs on it
+    whatever binding proof is missing (the keyboard of the field before taking a password copy is the race D6e exists to catch). Every other problem (a missing
+    control, a strip that was not drawn) can be explained by a missing proof."""
+
+
+def bound_verdict(ident, title, problems, missing, ok_summary, details=()):
+    """The one order of a check whose readings need the binding proof (D6, D6b-D6f, D7, D7o): every reading is taken and every proof collected (device_run.Proofs),
+    then: any leak evidence (Leak) is a FAIL; else a missing proof, or evidence that could not be read at all (`missing`), is a GAP; else any other problem is a
+    FAIL; else PASS. A missing proof can turn a PASS (or an unproven control) into a GAP, never leak evidence."""
+    if any(isinstance(p, Leak) for p in problems) or not missing:
+        return verdict(ident, title, problems, ok_summary, list(details) + ["not proven: " + m for m in missing])
+    return Result(ident, title, GAP, "not proven (%d): %s" % (len(missing), "; ".join(m[:240] for m in missing[:2]) + (" ..." if len(missing) > 2 else "")),
+                  list(missing) + ["unproven problem: " + p for p in problems] + list(details))
+
+
 FIELD_OPENED = re.compile(r"AuditHelper: field opened (\S+)\s*$")  # the helper's line when a marked field's activity is created (FieldActivity)
 KEYBOARD_CALL = re.compile(r"AuditHelper: keyboard call (\w+) in field (\S+) by (\S+)\s*$")  # the keyboard's first call into a traced field's connection
 
@@ -233,7 +251,7 @@ def clipboard_race_problems(history, history_shown, password_canaries, control_c
             problems.append("the control copy %s (normal field) is not in the history: the check has no positive control" % c)
     for c in password_canaries:
         if any(c in t for t in history):
-            problems.append("a copy made as a password field opened (before the keyboard started there, or with a normal field opened within the wait after it) is in the history: %s" % c)
+            problems.append(Leak("a copy made as a password field opened (before the keyboard started there, or with a normal field opened within the wait after it) is in the history: %s" % c))
     return problems
 
 
@@ -262,7 +280,7 @@ def secure_clipboard_problems(control_has_paste, off_has_paste, off_strip_up, on
     if not control_has_paste:
         problems.append("no paste key on the strip of a plain number field: the check has no positive control")
     if off_has_paste:
-        problems.append("a number password field has the paste key with the setting off")
+        problems.append(Leak("a number password field has the paste key with the setting off"))
     if not off_strip_up:
         problems.append("the keyboard's strip was not on the screen in the number password field with the setting off: a missing paste key proves nothing")
     for key in NUMBER_PASSWORD_KEYS:
@@ -279,37 +297,36 @@ def secure_clipboard_problems(control_has_paste, off_has_paste, off_strip_up, on
         if not t.get("after_up"):
             problems.append("the keyboard was not on the screen in %s after the tap on its expand key: the reading proves nothing" % where)
         if t["start"]:
-            problems.append("toolbar keys %s shown in %s when the field started" % (t["start"], where))
+            problems.append(Leak("toolbar keys %s shown in %s when the field started" % (t["start"], where)))
         if t["after"]:
-            problems.append("toolbar keys %s shown in %s after a tap on its expand key" % (t["after"], where))
+            problems.append(Leak("toolbar keys %s shown in %s after a tap on its expand key" % (t["after"], where)))
     if not pinned_copy_shown:
         problems.append("the pinned Copy key is not on the strip of the password field with the setting on: the copy could not be made")
     if copied != canary:
         problems.append("the copy key did not put the password field's text on the clipboard (got %r)" % copied)
     if sensitive is not True:
-        problems.append("the copy made in a password field is not flagged sensitive (flag %r)" % sensitive)
+        problems.append((Leak if copied == canary else str)("the copy made in a password field is not flagged sensitive (flag %r)" % sensitive))
     if any(canary in t for t in history):
-        problems.append("the copy made in a password field is in the history: %s" % history)
+        problems.append(Leak("the copy made in a password field is in the history: %s" % history))
     for other in never_kept:  # the clips of the earlier checks that must not be there either (D6: sensitive and password-field copies)
         if any(other in t for t in history):
-            problems.append("a clip that is never kept (%s) is in the history: %s" % (other, history))
+            problems.append(Leak("a clip that is never kept (%s) is in the history: %s" % (other, history)))
     if not kept_control:
         problems.append("the earlier normal copy is not in the history: the history was not shown, the check has no positive control")
     return problems
 
 
-def a11y_warning_problems(needle, seen, again, again_bound, status_some):
-    """D7: the toast came on the first start of input with the service on (seen), did not repeat on the second (again; only a reading taken while the keyboard
-    is bound to that second field, again_bound = its binding_proof, says so), and the Privacy status line lists the service (status_some)."""
+def a11y_warning_problems(needle, seen, again, status_some):
+    """D7: the toast came on the first start of input with the service on (seen), did not repeat on the second (again), and the Privacy status line lists the
+    service (status_some). Each is leak evidence: "no repeat" counts only with the binding proof of the second field, which the caller hands to bound_verdict
+    (without it the row is a GAP, never a PASS)."""
     problems = []
     if not seen:
-        problems.append("no warning toast ('%s') when input started with an accessibility service that reads the screen on" % needle)
-    if not again_bound:
-        problems.append("no proof that the keyboard started its input in the second field: no repeat of the warning there proves nothing")
+        problems.append(Leak("no warning toast ('%s') when input started with an accessibility service that reads the screen on" % needle))
     if again:
-        problems.append("the warning repeated on the second start of input in a normal field (control)")
+        problems.append(Leak("the warning repeated on the second start of input in a normal field (control)"))
     if not status_some:
-        problems.append("the Privacy status line did not list the service")
+        problems.append(Leak("the Privacy status line did not list the service"))
     return problems
 
 
@@ -324,13 +341,13 @@ def secure_suggestion_problems(control_chip, copied, sensitive, chip_next, strip
     if copied != canary:
         problems.append("the copy key did not put the password field's text on the clipboard (got %r)" % copied)
     if sensitive is not True:
-        problems.append("the copy made in a password field is not flagged sensitive (flag %r)" % sensitive)
+        problems.append((Leak if copied == canary else str)("the copy made in a password field is not flagged sensitive (flag %r)" % sensitive))
     stars = "*" * len(canary)
     for where, chip, strip in (("next", chip_next, strip_next), ("later", chip_after, strip_after)):
         if not strip_is_up(strip):  # without the keyboard on the screen "no chip" is no reading
             problems.append("the keyboard's strip was not on the screen in the %s field (texts: %s): no chip there proves nothing" % (where, strip))
         if chip is not None:
-            problems.append("the copy made in a password field is offered as a clipboard suggestion in the %s field (chip %r)" % (where, chip))
+            problems.append(Leak("the copy made in a password field is offered as a clipboard suggestion in the %s field (chip %r)" % (where, chip)))
         if any(canary in t or stars in t for t in strip):
-            problems.append("the copy made in a password field, or its stars, is on the strip of the %s field: %s" % (where, strip))
+            problems.append(Leak("the copy made in a password field, or its stars, is on the strip of the %s field: %s" % (where, strip)))
     return problems

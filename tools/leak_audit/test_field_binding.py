@@ -12,6 +12,7 @@ from unittest import mock
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
+import device_audit  # noqa: E402
 import device_checks as dc  # noqa: E402
 import device_flow as fl  # noqa: E402
 import device_run as dr  # noqa: E402
@@ -51,7 +52,8 @@ class Phone:
         self.log = []
         self.events = []
         self.history_shown = False
-        self.copies = []  # (text, field) of every copy the helper made as its field opened
+        self.copies = []  # (text, field, the field the keyboard was in right after it, sensitive) of every copy the helper made
+        self.stale_copies = False  # the keyboard takes a copy for the field it is in, which is the field before when the new one never bound (the race of D6e)
         self.trace_late = False  # the keyboard's first call into a traced field is logged only after the next field opened
         self.late_calls = []
 
@@ -64,8 +66,12 @@ class Phone:
                     self.open(part)
         elif cmd.startswith("dumpsys input_method"):
             return self.dump()
+        elif cmd.startswith("am broadcast -a taen.audit.COPY"):
+            self.broadcast_copy(cmd)
         elif cmd.startswith("pidof"):
             return "17338"
+        elif cmd.startswith("ls /data/user/0/"):  # another UID (the shell) cannot list the app's private directory
+            return "ls: %s: Permission denied" % cmd.split()[1]
         return ""
 
     def adb(self, *args, **kw):
@@ -84,7 +90,6 @@ class Phone:
         field["copy"] = copy.group(1) if copy else None
         if copy:
             self.clip, self.sensitive = copy.group(1), "--ez sensitive true" in cmd
-            self.copies.append((copy.group(1), field))
         if "--ez read true" in cmd:  # the helper reads the primary clip when it comes to the front, whatever the keyboard does
             self.log += ["I AuditHelper: primary clip read: text=%s" % self.clip, "I AuditHelper: primary clip sensitive: %s" % str(self.sensitive).lower()]
         n = len(self.opened)
@@ -95,6 +100,15 @@ class Phone:
                 self.pending = [field, self.late]
             else:
                 self.bind(field)
+        if copy:
+            self.copies.append((copy.group(1), field, self.bound, self.sensitive))
+
+    def broadcast_copy(self, cmd):
+        """The helper's COPY broadcast (Run.copy_in_field): the clip is set in the field in front, and the helper logs it."""
+        text = re.search(r"--es copy '([^']*)'", cmd).group(1)
+        self.clip, self.sensitive = text, "--ez sensitive true" in cmd
+        self.copies.append((text, self.opened[-1] if self.opened else None, self.bound, self.sensitive))
+        self.log.append("I AuditHelper: clip set, sensitive=%s" % str(self.sensitive).lower())
 
     def bind(self, field):
         """The keyboard starts its input in `field`: a traced field logs the keyboard's first call into its connection."""
@@ -108,8 +122,14 @@ class Phone:
                 self.log.append(line)
 
     def history(self):
-        """The keyboard's history: a copy is stored when the keyboard started in the field it was made in, unless that is a password field (or it leaks)."""
-        return ["x " + text for text, field in self.copies if field.get("seen") and (field["focus"] not in PASSWORDS or self.leak)]
+        """The keyboard's history: a copy is stored when the keyboard started in the field it was made in, unless that is a password field or the copy is flagged
+        sensitive (or it leaks). With stale_copies the keyboard judges a copy by the field it was in right after the copy, the field before when the new one never bound."""
+        out = []
+        for text, field, at, sensitive in self.copies:
+            target = at if self.stale_copies else (field if field and field.get("seen") else None)
+            if target is not None and ((target["focus"] not in PASSWORDS and not sensitive) or self.leak):
+                out.append("x " + text)
+        return out
 
     def dump(self):
         self.dumps += 1
@@ -155,6 +175,11 @@ class Phone:
     def find(self, text, windows=False, exact=False):
         if text == "Close clipboard history":
             return node("Close clipboard history", x=3000) if self.history_shown else None
+        if text.startswith("field_"):  # the helper's field (Run.field_text): the text typed or pasted into the field the keyboard is in
+            return {"text": self.bound["text"]} if self.bound else None
+        if self.history_shown and any(text in e for e in self.history()):  # an entry of the open history
+            self.picked = text
+            return node(text=text, cls="TextView", x=4000)
         return next((n for n in self.nodes(windows) if text in (n["text"], n["desc"])), None)
 
     def texts(self, windows=False):
@@ -162,6 +187,9 @@ class Phone:
 
     def tap(self, x, y):
         self.events.append(("tap", x, y))
+        if self.history_shown and getattr(self, "picked", None) and 4000 <= x <= 4100 and self.bound:  # a tap on a history entry pastes it; the system clip stays
+            self.bound["text"] += self.picked
+            return
         hit = next((n for n in self.keyboard() if n["bounds"][0] <= x <= n["bounds"][2]), None)
         if not hit or not self.bound:
             return
@@ -219,12 +247,21 @@ class SuggestionAfterAPasswordCopy(NoWaits):
         r = self.run_d6d(phone)
         self.assertEqual(r.status, "GAP", r.summary)
         self.assertIn("no proof that the keyboard bound to the normal field just opened", r.summary)
-        self.assertEqual(phone.bound["focus"], "password")  # the keyboard was still in the password field: its window was the stale reading
+        self.assertIn("strip of the next field after the password copy: ['More keys', 'Copy']", r.details)  # the keyboard was still in the password field: its window was the stale reading
 
     def test_the_field_after_it_never_binds(self):
         r = self.run_d6d(Phone(binds=lambda n, field: n != 4))
         self.assertEqual(r.status, "GAP", r.summary)
         self.assertIn("no proof that the keyboard bound to the normal field just opened", r.summary)
+
+    def test_the_field_after_it_never_binds_and_the_chip_it_shows_fails(self):
+        phone = Phone(binds=lambda n, field: n != 4)  # the keyboard stays in the field that read the clip, and that field offers the password copy
+        phone.leak = True
+        r = self.run_d6d(phone)
+        self.assertEqual(phone.bound, phone.opened[3])  # the stale keyboard was the next field's
+        self.assertEqual(r.status, "FAIL", r.summary)
+        self.assertIn("offered as a clipboard suggestion in the later field (chip %r)" % SECURE_SUGGEST, " ".join(r.details))
+        self.assertIn("not proven: binding of the field after it: no proof that the keyboard bound to the normal field just opened", " ".join(r.details))
 
     def test_both_fields_bound_and_no_chip_pass_with_the_proofs_in_the_result(self):  # positive control
         phone = Phone()
@@ -296,7 +333,7 @@ class BindingProof(unittest.TestCase):
 
 
 class FieldOwner(NoWaits):
-    """Run.field, bound_proof, bound_nodes and field_attached: the one owner of "the keyboard is bound to THIS field"."""
+    """Run.field, bound_proof, Proofs.nodes and field_attached: the one owner of "the keyboard is bound to THIS field"."""
 
     def test_every_field_gets_a_new_mark_and_its_proof(self):
         phone = Phone()
@@ -328,8 +365,11 @@ class FieldOwner(NoWaits):
         self.assertEqual(phone.dumps - before, dr.Run.BIND_POLLS)  # with a clock that does not move, the count bounds the wait
         with self.assertRaisesRegex(dr.UnboundField, "no proof that the keyboard bound to the normal field just opened"):
             run.bound_proof()
-        with self.assertRaises(dr.UnboundField):
-            run.bound_nodes()
+        proofs = dr.Proofs(run)
+        nodes, proof = proofs.nodes("reading")
+        self.assertEqual((proof, proofs.lines), (None, []))
+        self.assertEqual([m.split(" (keyboard state")[0] for m in proofs.missing], ["reading: no proof that the keyboard bound to the normal field just opened"])
+        self.assertEqual([n["desc"] for n in nodes], ["More keys"])  # the dump is still taken (the first field's keyboard): leak evidence in it counts
 
     def test_the_wait_ends_after_its_time(self):
         clock = iter(range(1000))
@@ -353,11 +393,14 @@ class FieldOwner(NoWaits):
         phone = Phone()
         run = make_run(phone)
         run.field("password")
-        nodes, proof = run.bound_nodes()  # positive control: the same reading with the binding kept
+        proofs = dr.Proofs(run)
+        nodes, proof = proofs.nodes("kept")  # positive control: the same reading with the binding kept
         self.assertEqual(([n["desc"] for n in nodes], proof), (["More keys", "Copy"], run.binding["proof"] + "; still bound after the reading"))
+        self.assertEqual((proofs.lines, proofs.missing), (["kept: " + proof], []))
         phone.during_dump = lambda p: setattr(p, "bound", None)
-        with self.assertRaises(dr.UnboundField):
-            run.bound_nodes()
+        nodes, proof = proofs.nodes("lost")
+        self.assertIsNone(proof)
+        self.assertEqual([m[:60] for m in proofs.missing], ["lost: the keyboard is no longer bound to the password field "])
 
     def test_a_binding_lost_before_the_dump_is_no_reading_even_if_it_comes_back(self):
         phone = Phone()
@@ -366,9 +409,13 @@ class FieldOwner(NoWaits):
         field = phone.bound
         phone.bound = dict(field, mark=None)  # another field shows its keyboard when the dump is taken
         phone.during_dump = lambda p: setattr(p, "bound", field)  # and the keyboard is back in the field right after
-        with self.assertRaisesRegex(dr.UnboundField, "no longer bound to the password field"):
-            run.bound_nodes()
-        self.assertEqual(phone.dumps, 2)  # the field's own wait, then the check before the dump: the dump itself was never taken
+        proofs = dr.Proofs(run)
+        nodes, proof = proofs.nodes("reading")
+        self.assertIsNone(proof)
+        self.assertEqual(len(proofs.missing), 1)
+        self.assertIn("reading: the keyboard is no longer bound to the password field", proofs.missing[0])
+        self.assertEqual(phone.dumps, 2)  # the field's own wait, then the check before the dump: no proof after it can make up for that one
+        self.assertEqual(phone.bound, field)  # the screen dump was taken (and returned, for its leak evidence)
 
     def test_a_field_without_the_keyboard_has_no_binding(self):
         phone = Phone()
@@ -424,23 +471,34 @@ class ExpandRead(NoWaits):
                 phone.bound = dict(phone.opened[-2])
                 phone.during_dump = lambda p: (setattr(p, "bound", own), setattr(p, "during_dump", None))
         run.field = field
-        with self.assertRaisesRegex(dr.UnboundField, "no longer bound to the webpassword field"):
-            fl.expand_state(run, "webpassword", "off", normalize=False)
-        self.assertEqual(fl.expand_state(make_run(Phone()), "webpassword", "off", normalize=False)["start"], [])  # positive control: bound, no toolbar keys
+        proofs = dr.Proofs(run)
+        fl.expand_state(run, "webpassword", "off", normalize=False, proofs=proofs)
+        self.assertEqual(len(proofs.missing), 1, proofs.missing)
+        self.assertIn("binding, webpassword field with clipboard keys off, when it started: the keyboard is no longer bound to the webpassword field", proofs.missing[0])
+        bound = dr.Proofs(make_run(Phone()))
+        self.assertEqual(fl.expand_state(bound.run, "webpassword", "off", normalize=False, proofs=bound)["start"], [])  # positive control: bound, no toolbar keys
+        self.assertEqual((len(bound.lines), bound.missing), (2, []))
 
-    def test_a_number_password_field_that_never_binds_is_no_reading(self):  # fields: 0 number (control), 1 number password with the setting off
+    def test_a_number_password_field_that_never_binds_is_no_reading_but_its_paste_key_fails(self):  # fields: 0 number (control), 1 number password with the setting off
         phone = Phone(binds=lambda n, field: n != 1)
         r = self.run_d6c(phone)
-        self.assertEqual(r.status, "GAP", r.summary)
-        self.assertIn("no proof that the keyboard bound to the numberpassword field just opened", r.summary)
-        self.assertEqual(phone.bound["focus"], "number")  # the stale keyboard was the number field's, with its paste key
+        self.assertEqual((phone.opened[0]["focus"], phone.opened[1]["focus"], phone.opened[1].get("seen")), ("number", "numberpassword", None))  # the stale keyboard was the number field's, with its paste key
+        self.assertEqual(r.status, "FAIL", r.summary)  # a paste key in what was read is leak evidence: the missing proof does not hide it
+        self.assertIn("a number password field has the paste key with the setting off", r.summary)
+        self.assertIn("not proven: binding, numberpassword field with the setting off: no proof that the keyboard bound to the numberpassword field just opened", " ".join(r.details))
 
-    def test_all_bound_passes_with_a_proof_for_each_password_field(self):  # positive control
+    LABELS = (["binding, number field with the setting off", "binding, numberpassword field with the setting off",
+               "binding, normal field with clipboard keys off, when it started", "binding, normal field with clipboard keys off, after the tap on its expand key"]
+              + ["binding, %s field with clipboard keys off, %s" % (f, w) for f in PASSWORDS for w in ("when it started", "after the tap on its expand key")]
+              + ["binding, numberpassword field with the setting on"]
+              + ["binding, %s field with clipboard keys on, %s" % (f, w) for f in PASSWORDS for w in ("when it started", "after the tap on its expand key")])
+
+    def test_all_bound_passes_with_a_proof_for_each_reading(self):  # positive control
         r = self.run_d6c(Phone())
         self.assertEqual(r.status, "PASS", r.summary)
         proofs = [d for d in r.details if d.startswith("binding, ")]
-        self.assertEqual(len(proofs), 9)  # the number password field with the setting off, and 4 variations x setting off and on after the expand tap
-        self.assertTrue(all("still bound after the reading" in d for d in proofs), proofs)
+        self.assertEqual([p.split(": ")[0] for p in proofs], self.LABELS)  # every screen reading of D6c, in order
+        self.assertTrue(all(p.endswith("window shown; still bound after the reading") for p in proofs), proofs)
 
     def test_a_toolbar_after_the_expand_tap_of_a_bound_password_field_fails(self):
         phone = Phone()
@@ -461,18 +519,49 @@ class ExpandRead(NoWaits):
 class RestartedService(NoWaits):
     """D6b: the history after a restart of the keyboard service says something only when the restarted service has started its input in the field (fields 0 and 1)."""
 
-    def run_d6b(self, phone):
+    def run_d6b(self, phone, histories=None, shown=(True, True)):
+        """histories: the entries of the first and the second reading (default: the normal copy only); shown: whether each reading's history view was on screen."""
         run = make_run(phone)
-        run.clipboard_entries = lambda: (setattr(phone, "history_shown", True), ["x " + dc.CANARIES["clip_normal"]])[1]
+        reads = iter(zip(histories or [["x " + dc.CANARIES["clip_normal"]]] * 2, shown))
+
+        def entries():
+            texts, on_screen = next(reads)
+            phone.history_shown = on_screen
+            return list(texts)
+        run.clipboard_entries = entries
         run.close_clipboard = lambda: setattr(phone, "history_shown", False)
         rows = step(run, "D6b", lambda: fl.clipboard_restart_check(run))
         self.assertEqual(len(rows), 1)
         return rows[0]
 
+    LEAKED = ["x " + dc.CANARIES["clip_normal"], "x " + dc.CANARIES["clip_password"]]
+
     def test_a_second_field_that_never_binds_is_no_reading(self):
         r = self.run_d6b(Phone(binds=lambda n, field: n != 1))
         self.assertEqual(r.status, "GAP", r.summary)
         self.assertIn("no proof that the keyboard bound to the normal field just opened", r.summary)
+
+    def test_a_second_field_that_never_binds_with_the_password_clip_stored_fails(self):
+        r = self.run_d6b(Phone(binds=lambda n, field: n != 1), histories=[self.LEAKED[:1], self.LEAKED])
+        self.assertEqual(r.status, "FAIL", r.summary)
+        self.assertIn("the clip copied in a password field was stored in the history", r.summary)
+        self.assertIn("not proven: second field: no proof that the keyboard bound to the normal field just opened", " ".join(r.details))
+
+    def test_both_bound_and_the_password_clip_stored_fails(self):
+        r = self.run_d6b(Phone(), histories=[self.LEAKED, self.LEAKED[:1]])
+        self.assertEqual(r.status, "FAIL", r.summary)
+        self.assertIn("the clip copied in a password field was stored in the history", r.summary)
+
+    def test_a_history_that_did_not_open_is_a_gap_and_a_stored_clip_still_fails(self):
+        r = self.run_d6b(Phone(), shown=(False, True))
+        self.assertEqual(r.status, "GAP", r.summary)
+        self.assertIn("the clipboard history did not open after the service restart", r.summary)
+        r = self.run_d6b(Phone(), histories=[[], self.LEAKED], shown=(False, True))
+        self.assertEqual(r.status, "FAIL", r.summary)  # the second reading is still taken, and what it shows decides first
+        self.assertIn("the clip copied in a password field was stored in the history", r.summary)
+        r = self.run_d6b(Phone(), shown=(True, False))
+        self.assertEqual(r.status, "GAP", r.summary)
+        self.assertIn("the clipboard history did not open in the second field", r.summary)
 
     def test_both_bound_pass_with_the_proofs(self):  # positive control
         phone = Phone()
@@ -488,9 +577,9 @@ class A11yAndOverlay(NoWaits):
     STRINGS = {"privacy_a11y_warning": "A11Y warning: can read", "privacy_overlay_warning": "Overlay warning text of over thirty characters",
                "privacy_status_a11y_some": "Services: %s", "privacy_status_a11y_none": "No services"}
 
-    def rows(self, phone):
+    def rows(self, phone, toasts=None):
         run = make_run(phone)
-        toasts = [["toast text=A11Y warning"], [], [], ["toast text=Overlay warning text of over thirty"]]  # D7 first start, its repeat, D7o control, D7o with the overlay
+        toasts = list(toasts or [["toast text=A11Y warning"], [], [], ["toast text=Overlay warning text of over thirty"]])  # D7 first start, its repeat, D7o control, D7o with the overlay
         status = iter([["No services"], ["Services: helper"]])
         marks = iter("mark%d" % i for i in range(20))
         fakes = dict(strings_value=lambda root, name: self.STRINGS[name], privacy_status_texts=lambda r, needles: next(status), helper_mark=lambda r: next(marks),
@@ -505,6 +594,21 @@ class A11yAndOverlay(NoWaits):
         self.assertEqual(rows["D7"].status, "GAP", rows["D7"].summary)
         self.assertIn("no proof that the keyboard bound to the normal field just opened", rows["D7"].summary)
         self.assertEqual(rows["D7o"].status, "PASS")  # the other checks of the step still run
+
+    def test_a_repeated_warning_in_a_second_field_that_never_binds_fails(self):
+        rows = self.rows(Phone(binds=lambda n, field: n != 2), toasts=[["toast text=A11Y warning"], ["toast text=A11Y warning"], [], ["toast text=Overlay warning text of over thirty"]])
+        self.assertEqual(rows["D7"].status, "FAIL", rows["D7"].summary)
+        self.assertIn("the warning repeated on the second start of input", rows["D7"].summary)
+        self.assertIn("not proven: binding of the second field: no proof that the keyboard bound to the normal field just opened", " ".join(rows["D7"].details))
+        self.assertEqual(rows["D7o"].status, "PASS")  # positive control: the rest of the step ran
+
+    def test_a_warning_without_an_overlay_in_a_control_field_that_never_binds_fails(self):
+        rows = self.rows(Phone(binds=lambda n, field: n != 5), toasts=[["toast text=A11Y warning"], [], ["toast text=Overlay warning text of over thirty"],
+                                                                         ["toast text=Overlay warning text of over thirty"]])
+        self.assertEqual(rows["D7o"].status, "FAIL", rows["D7o"].summary)
+        self.assertIn("overlay warning without any overlay (control)", rows["D7o"].summary)
+        self.assertIn("not proven: binding of the control field: no proof that the keyboard bound to the normal field just opened", " ".join(rows["D7o"].details))
+        self.assertEqual(rows["D7"].status, "PASS")  # positive control
 
     def test_a_control_field_of_d7o_that_never_binds_is_no_pass(self):
         rows = self.rows(Phone(binds=lambda n, field: n != 5))
@@ -580,6 +684,32 @@ class CopyFields(NoWaits):
         self.assertEqual(r.status, "GAP", r.summary)
         self.assertIn("no longer bound to the password field %s" % self.copy_field(phone, self.RACE[1])["mark"], r.summary)
 
+    def test_d6e_an_unbound_password_field_whose_copy_the_field_before_stored_fails(self):  # the race D6e exists to catch: the leak evidence decides before the missing proof
+        phone = Phone(binds=lambda n, field: field["focus"] != "password")
+        phone.stale_copies = True
+        r = self.d6e(phone)
+        self.assertEqual(r.status, "FAIL", r.summary)
+        self.assertIn("is in the history: %s" % self.RACE[1], r.summary)
+        self.assertEqual(phone.history(), ["x " + t for t in self.RACE])  # positive control: the stale binding of the field before stored both password copies
+
+    def test_d6e_a_history_that_did_not_open_is_a_gap_and_a_password_copy_seen_still_fails(self):
+        phone = Phone()
+        run = make_run(phone)
+        run.clipboard_entries = lambda: phone.history()  # the list is read, but the history view never shows (no Close button)
+        run.close_clipboard = lambda: None
+        r = step(run, "D6e", lambda: fl.clipboard_race_check(run))[0]
+        self.assertEqual(r.status, "GAP", r.summary)
+        self.assertIn("the clipboard history did not open: an empty list proves nothing", r.summary)
+        phone = Phone()
+        phone.leak = True
+        run = make_run(phone)
+        run.clipboard_entries = lambda: phone.history()
+        run.close_clipboard = lambda: None
+        r = step(run, "D6e", lambda: fl.clipboard_race_check(run))[0]
+        self.assertEqual(r.status, "FAIL", r.summary)
+        self.assertIn("is in the history: %s" % self.RACE[1], r.summary)
+        self.assertEqual(self.d6e(Phone()).status, "PASS")  # positive control: the same phone with the history on screen
+
     def test_d6e_bound_and_a_password_copy_stored_fails(self):
         phone = Phone()
         phone.leak = True
@@ -620,6 +750,34 @@ class CopyFields(NoWaits):
         self.assertEqual(r.status, "GAP", r.summary)
         self.assertIn("no proof that the keyboard started its input in the normal field %s before the next field" % self.copy_field(phone, self.MOVE[0])["mark"], r.summary)
 
+    def test_d6f_an_unbound_password_field_whose_copy_the_field_before_stored_fails(self):  # the same trace for the move-on check
+        phone = Phone(binds=lambda n, field: field["focus"] != "password")
+        phone.stale_copies = True
+        r = self.d6f(phone)
+        self.assertEqual(r.status, "FAIL", r.summary)
+        self.assertIn("is in the history: %s" % self.MOVE[1], r.summary)
+        self.assertIn("first field of %s: no proof that the keyboard started its input in the password field %s" % (self.MOVE[1], self.copy_field(phone, self.MOVE[1])["mark"]),
+                      " ".join(r.details))
+        self.assertEqual(phone.history(), ["x " + t for t in self.MOVE])  # positive control: the stale binding stored the password copies
+
+    def test_d6f_unbound_and_no_password_copy_stored_is_a_gap_with_every_missing_proof(self):
+        phone = Phone(binds=lambda n, field: field["focus"] != "password")
+        r = self.d6f(phone)
+        self.assertEqual(r.status, "GAP", r.summary)
+        self.assertEqual(phone.history(), ["x " + self.MOVE[0], "x " + self.MOVE[2]])  # positive control: the history was read, the controls are in it
+        missing = [d for d in r.details if d.startswith("first field of ") and "no proof" in d]
+        self.assertEqual([m.split(":")[0] for m in missing], ["first field of " + self.MOVE[1], "first field of " + self.MOVE[3]])  # both copies read on, not just the first
+
+    def test_d6f_a_history_that_did_not_open_is_a_gap(self):
+        phone = Phone()
+        run = make_run(phone)
+        run.clipboard_entries = lambda: phone.history()
+        run.close_clipboard = lambda: None
+        r = step(run, "D6f", lambda: fl.clipboard_move_on_check(run))[0]
+        self.assertEqual(r.status, "GAP", r.summary)
+        self.assertIn("the clipboard history did not open: an empty list proves nothing", r.summary)
+        self.assertEqual(self.d6f(Phone()).status, "PASS")  # positive control
+
     def test_d6f_bound_and_a_password_copy_stored_fails(self):
         phone = Phone()
         phone.leak = True
@@ -652,6 +810,53 @@ class CopyFields(NoWaits):
             self.assertIsNotNone(m, cmd)
             self.assertNotEqual(m.group(1), m.group(2))
         self.assertEqual(fl.MOVE_ON_AFTER_S, 1.0)
+
+
+class ClipboardD6(NoWaits):
+    """D6 (device_audit.clipboard_check): three copies, each made after field_attached; the history is read whatever the proofs say."""
+
+    BOUND = CopyFields.BOUND
+
+    def d6(self, phone):
+        run = make_run(phone)
+        run.clipboard_entries = lambda: (setattr(phone, "history_shown", True), phone.history())[1]
+        run.close_clipboard = lambda: setattr(phone, "history_shown", False)
+        rows = step(run, "D6", lambda: device_audit.clipboard_check(run))
+        self.assertEqual(len(rows), 1)
+        return rows[0]
+
+    def test_an_unbound_password_field_whose_copy_the_field_before_stored_fails(self):
+        phone = Phone(binds=lambda n, field: field["focus"] != "password")
+        phone.stale_copies = True
+        r = self.d6(phone)
+        self.assertEqual(r.status, "FAIL", r.summary)
+        self.assertIn("the copy made in a password field is in the history", r.summary)
+        self.assertIn("not proven: clip_password copied with the keyboard bound: no proof that the keyboard bound to the password field just opened", " ".join(r.details))
+        self.assertEqual(phone.history(), ["x " + dc.CANARIES["clip_normal"], "x " + dc.CANARIES["clip_password"]])  # positive control: the stale field took it
+
+    def test_unbound_and_no_password_copy_stored_is_a_gap(self):
+        phone = Phone(binds=lambda n, field: field["focus"] != "password")
+        r = self.d6(phone)
+        self.assertEqual(r.status, "GAP", r.summary)
+        self.assertIn("clip_password copied with the keyboard bound: no proof that the keyboard bound to the password field just opened", r.summary)
+        self.assertEqual(phone.history(), ["x " + dc.CANARIES["clip_normal"]])  # positive control: the history was read, the normal copy is in it
+
+    def test_bound_and_kept_out_passes_with_a_proof_for_each_copy(self):  # positive control
+        phone = Phone()
+        r = self.d6(phone)
+        self.assertEqual(r.status, "PASS", r.summary)
+        copies = [f for f in phone.opened if f["focus"] in ("normal", "password")][:3]
+        for key, f in zip(("clip_normal", "clip_sensitive", "clip_password"), copies):
+            self.assertIn("%s copied with the keyboard bound: " % key + self.BOUND % (f["mark"], INPUT_TYPES[f["focus"]]), r.details)
+        self.assertEqual([f["focus"] for f in copies], ["normal", "normal", "password"])
+
+    def test_bound_and_stored_fails(self):
+        phone = Phone()
+        phone.leak = True
+        r = self.d6(phone)
+        self.assertEqual(r.status, "FAIL", r.summary)
+        self.assertIn("the copy flagged sensitive is in the history", r.summary)
+        self.assertIn("the copy made in a password field is in the history", r.summary)
 
 
 class InputStartProof(unittest.TestCase):

@@ -35,7 +35,41 @@ FIELD_MARKS = itertools.count(1)  # with the time in microseconds: a mark no fie
 
 
 class UnboundField(RuntimeError):
-    """No proof that the keyboard is bound to the field the audit opened last (Run.bound_proof): a reading then is no evidence, and the check is a GAP."""
+    """No proof that the keyboard is bound to the field the audit opened last (Run.bound_proof): a reading then proves no PASS (device_checks.bound_verdict)."""
+
+
+class Proofs:
+    """The binding proofs of one check, collected without ending it: every reading is still taken, so leak evidence in it counts (device_checks.bound_verdict
+    decides: leak evidence FAILs, else a missing proof is a GAP). `lines` are the proofs, `missing` the readings without one and why."""
+
+    def __init__(self, run):
+        self.run, self.lines, self.missing = run, [], []
+
+    def take(self, label, read=None):
+        """Runs read() (default: run.bound_proof; also run.field_attached, run.started_before) and records its proof under `label`, or the reason it has none
+        (UnboundField). Returns the proof or None."""
+        try:
+            proof = (read or self.run.bound_proof)()
+        except UnboundField as e:
+            self.missing.append("%s: %s" % (label, e))
+            return None
+        self.lines.append("%s: %s" % (label, proof))
+        return proof
+
+    def nodes(self, label):
+        """One dump of the screen for a reading behind a negative assertion (no chip, no key, no toolbar): the binding is proven before and after the dump. The
+        dump is taken and returned whatever the proofs say (what it shows still counts); a binding lost before the dump is missing even if it comes back after.
+        Returns (nodes, proof or None)."""
+        try:
+            self.run.bound_proof()
+            lost = None
+        except UnboundField as e:
+            lost = e
+        nodes = self.run.dev.nodes(True)
+        if lost is not None:
+            self.missing.append("%s: %s" % (label, lost))
+            return nodes, None
+        return nodes, self.take(label)
 
 
 def load_device_scan(root):
@@ -126,7 +160,7 @@ class Run:
 
     def field(self, focus="normal", **extras):
         """Opens the helper's field and waits (bounded) until the keyboard is bound to it (binding_proof); the result is self.binding, which bound_proof and
-        bound_nodes use. Every field gets a new mark (the helper puts it in the field's privateImeOptions), so the keyboard of the field before can never pass
+        Proofs.nodes use. Every field gets a new mark (the helper puts it in the field's privateImeOptions), so the keyboard of the field before can never pass
         for this one. `normalize=False` (not an extra of the helper) leaves the keyboard as it is: normalize_keyboard taps (the arrow of the toolbar, Close of
         the clipboard view), and a tap under the helper's overlay is a covered touch that makes the keyboard warn, which starts its 10 s wait for the next one."""
         normalize = extras.pop("normalize", True)
@@ -149,7 +183,7 @@ class Run:
             (" --ez %s %s" % (k, str(v).lower())) if isinstance(v, bool) else (" --ei %s %d" % (k, v)) if isinstance(v, int) else (" --es %s '%s'" % (k, v)) for k, v in extras.items()))
 
     def await_field(self, focus, mark):
-        """Waits (bounded) for the keyboard to bind to the field opened with `mark` (field_command) and makes it the field of bound_proof and bound_nodes."""
+        """Waits (bounded) for the keyboard to bind to the field opened with `mark` (field_command) and makes it the field of bound_proof and Proofs.nodes."""
         self.binding = self.await_binding(focus, mark)
 
     def started_before(self, focus, mark, next_mark):
@@ -188,16 +222,9 @@ class Run:
             raise UnboundField("the keyboard is no longer bound to the %s field %s (keyboard state: %s)" % (b["focus"], b["mark"], now))
         return b["proof"] + "; still bound after the reading"
 
-    def bound_nodes(self):
-        """One dump of the screen taken while the keyboard is bound to the field just opened: the binding is proven before and after the dump. Every reading
-        behind a negative assertion (no chip, no key, no toolbar) is one of these. Returns (nodes, proof)."""
-        self.bound_proof()
-        nodes = self.dev.nodes(True)
-        return nodes, self.bound_proof()
-
     def field_attached(self, focus, **extras):
         """Opens the helper's field in a NEW process and returns the proof that the keyboard has started its input there (bound_proof), so what follows
-        happens with the keyboard attached, however long that took. Raises UnboundField when it did not (the check is a GAP, never a PASS)."""
+        happens with the keyboard attached, however long that took. Raises UnboundField when it did not (the field is open all the same; Proofs.take records it)."""
         self.dev.sh("am force-stop %s" % HELPER)
         time.sleep(1)
         self.field(focus, **extras)
@@ -452,11 +479,12 @@ class Run:
         return notes, strip_normal, strip_pw
 
     def clipboard_session(self):
-        """D6: a normal copy is kept, a sensitive one and one made in a password field are not; paste from the history leaves the system clip alone."""
+        """D6: a normal copy is kept, a sensitive one and one made in a password field are not; paste from the history leaves the system clip alone. Each copy
+        is made whatever its field's proof says (Proofs: a missing one is recorded), so the history is always read. Returns (found, pasted, proofs)."""
         d = self.dev
-        found, proofs = {}, []
+        found, proofs = {}, Proofs(self)
         for key, focus, sens in (("clip_normal", "normal", False), ("clip_sensitive", "normal", True), ("clip_password", "password", False)):
-            proofs.append("%s copied with the keyboard bound: %s" % (key, self.field_attached(focus)))  # the copy comes when the keyboard has started its input there, not after a fixed wait
+            proofs.take("%s copied with the keyboard bound" % key, lambda: self.field_attached(focus))  # the copy comes when the keyboard has started its input there, not after a fixed wait
             self.copy_in_field(CANARIES[key], sensitive=sens)
             time.sleep(CLIP_SETTLE_WAIT)
         self.field("normal")

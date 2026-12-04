@@ -433,6 +433,31 @@ def input_start_checks():
                    PASS if ok else FAIL, "control: %s; refused: %s" % ("accepted" if control else "REFUSED", ", ".join("%s=%s" % kv for kv in refused.items())))]
 
 
+def order_checks():
+    """The one order of the checks with a binding proof (device_checks.bound_verdict): leak evidence FAILs even with a proof missing, a missing proof otherwise
+    makes a GAP (also of an unproven control), any other problem FAILs, nothing is a PASS; and only the accepted GAPs (model.gap_accepted) let a release pass."""
+    import device_checks as dc
+    import model
+    leak, plain, missing = dc.Leak("a password copy in the history"), "the control copy is not in the history", ["field of x: no proof"]
+    cases = {  # name: (problems, missing, the status it must give)
+        "leak with a proof missing": ([leak, plain], missing, FAIL),
+        "leak, every proof there": ([leak], [], FAIL),
+        "control failed, every proof there": ([plain], [], FAIL),
+        "control failed, a proof missing": ([plain], missing, model.GAP),
+        "nothing seen, a proof missing": ([], missing, model.GAP),
+    }
+    got = {name: dc.bound_verdict("T", "t", p, m, "ok").status for name, (p, m, _) in cases.items()}
+    right = {name: got[name] == want for name, (_, _, want) in cases.items()}
+    control = dc.bound_verdict("T", "t", [], [], "ok").status == PASS
+    gate = {"a privacy row GAP blocks": not model.gap_accepted("D6e", "not proven (1): field of x: no proof"),
+            "an accepted id with another reason blocks": not model.gap_accepted("V0", "no sample directory"),
+            "the accepted voice GAP passes": model.gap_accepted("V0", "no model directory (set TAEN_VOICE_MODEL_DIR)")}
+    ok = control and all(right.values()) and all(gate.values())
+    return [Result("T-order", "A check with a binding proof FAILs on leak evidence even with a proof missing, is a GAP for a missing proof otherwise, and only the accepted GAPs pass the release gate",
+                   PASS if ok else FAIL, "control: %s; order: %s; gate: %s" % ("PASS" if control else "NOT PASS", ", ".join("%s=%s" % kv for kv in right.items()),
+                                                                               ", ".join("%s=%s" % kv for kv in gate.items())))]
+
+
 def clipboard_race_checks():
     """D6e detects a copy made in a password field before the keyboard started there that is in the history, a missing control copy and a history that was not shown."""
     import device_checks as dc
@@ -526,7 +551,7 @@ def model_checks():
 
 
 def list_checks():
-    out = native_allowance_checks() + native_loading_checks() + model_checks() + secure_clipboard_checks() + secure_suggestion_checks() + binding_checks() + input_start_checks() + clipboard_race_checks() + clipboard_move_on_checks()
+    out = native_allowance_checks() + native_loading_checks() + model_checks() + secure_clipboard_checks() + secure_suggestion_checks() + binding_checks() + input_start_checks() + order_checks() + clipboard_race_checks() + clipboard_move_on_checks()
     deps = ["com.google.firebase:firebase-analytics:21.0.0", "org.example:no-licence:1.0", "org.example:gpl-lib:1.0", "org.apache:fine:1.0"]
     lic = {"com.google.firebase:firebase-analytics": "Apache 2.0", "org.example:gpl-lib": "Proprietary EULA", "org.apache:fine": "Apache License, Version 2.0"}
     r = sc.check_dependencies(deps, lic)
