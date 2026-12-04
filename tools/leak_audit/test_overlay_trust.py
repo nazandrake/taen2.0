@@ -117,8 +117,9 @@ class OverlayPhone:
     """The helper's log as the checks read it: a tap on the keyboard adds a warning toast when `warns_without_overlay` is set (a control that must fail)
     or when an untrusted overlay window is up and `warns_with_overlay` is set."""
 
-    def __init__(self, untrusted_overlay_starts, warns_without_overlay=False, warns_with_overlay=True, taps_reach_keyboard=True):
+    def __init__(self, untrusted_overlay_starts, warns_without_overlay=False, warns_with_overlay=True, taps_reach_keyboard=True, adds_overlay=True):
         self.untrusted_overlay_starts = untrusted_overlay_starts
+        self.adds_overlay = adds_overlay
         self.taps_reach_keyboard = taps_reach_keyboard
         self.warns_without_overlay = warns_without_overlay
         self.warns_with_overlay = warns_with_overlay
@@ -139,7 +140,8 @@ class OverlayPhone:
         if self.untrusted_overlay_starts is None:
             return None
         self.overlay = True
-        self.lines.append("I/AuditHelper: overlay added")
+        if self.adds_overlay:
+            self.lines.append("I/AuditHelper: overlay added")
         return self.untrusted_overlay_starts
 
     def helper_log(self, run):
@@ -185,6 +187,16 @@ class OverlayControlIsItsOwnRow(unittest.TestCase):
         failed = overlay_rows(OverlayPhone(2, warns_without_overlay=True))
         self.assertEqual(failed["D7o"].status, FAIL)
         self.assertIn("without any overlay", failed["D7o"].summary)
+
+
+class OverlayAddedIsThisRunsOwn(unittest.TestCase):
+    def test_an_overlay_line_of_an_earlier_session_is_no_proof_that_this_overlay_was_added(self):
+        phone = OverlayPhone(1, adds_overlay=False)
+        phone.lines.append("I/AuditHelper: overlay added")  # left in the phone's log by an earlier start
+        rows = overlay_rows(phone)
+        self.assertEqual(rows["D7o"].status, FAIL)
+        self.assertIn("overlay window was not added", rows["D7o"].summary)
+        self.assertEqual(overlay_rows(OverlayPhone(1))["D7o"].status, PASS)  # positive control: the same phone whose start does add it
 
 
 class KeyboardPhone:
