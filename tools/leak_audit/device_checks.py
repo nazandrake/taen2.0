@@ -202,17 +202,38 @@ def clipboard_race_problems(history, history_shown, password_canaries, control_c
     return problems
 
 
-def secure_clipboard_problems(control_has_paste, off_has_paste, on_has_paste, copied, sensitive, history, canary, kept_control, never_kept=()):
-    """D6c: the setting "Clipboard keys in password fields". The plain number field has the paste key on its strip (control), a number password field has it
-    only with the setting on, a copy made in a password field with the keyboard's copy key reaches the system clipboard flagged sensitive, and the history holds
-    neither that text nor anything it did not hold before (the earlier normal copy is still there: the history was on screen)."""
+NUMBER_PASSWORD_KEYS = ("Paste", "Select all", "Clear all text")  # the strip keys of a number password field with "Clipboard keys in password fields" on
+TOOLBAR_ONLY_KEYS = ("Clipboard", "Emoji", "Undo", "One-handed mode", "Settings")  # keys of the toolbar that no password field has, whatever the setting says
+
+
+def secure_clipboard_problems(control_has_paste, off_has_paste, on_keys, toolbars, control_toolbar, pinned_copy_shown, copied, sensitive, history, canary, kept_control,
+                              never_kept=()):
+    """D6c: the setting "Clipboard keys in password fields" and the toolbar rule of 2.0.10. The plain number field has the paste key on its strip (control), a number
+    password field has it only with the setting on and then paste, select all and clear all (on_keys: key -> shown). No password variation has toolbar keys when the field
+    starts (after a field that left the toolbar open) or after a tap on the expand key; the plain field's expand key opens them (control_toolbar). `toolbars` are
+    {"setting", "focus", "start", "expand_found", "after"} with the toolbar-only keys shown at the two moments. A copy made in a password field with the Copy key the user
+    pinned (the only copy key a password field can have) reaches the system clipboard flagged sensitive, and the history holds neither that text nor anything it did not
+    hold before (the earlier normal copy is still there: the history was on screen)."""
     problems = []
     if not control_has_paste:
         problems.append("no paste key on the strip of a plain number field: the check has no positive control")
     if off_has_paste:
         problems.append("a number password field has the paste key with the setting off")
-    if not on_has_paste:
-        problems.append("a number password field has no paste key with the setting on")
+    for key in NUMBER_PASSWORD_KEYS:
+        if not on_keys.get(key):
+            problems.append("a number password field has no %r key with the setting on" % key)
+    if not control_toolbar.get("expand_found") or not control_toolbar.get("after"):
+        problems.append("the expand key of a plain field did not open the toolbar (%s): the check has no positive control" % control_toolbar)
+    if not toolbars:
+        problems.append("no password field was looked at for the toolbar")
+    for t in toolbars:
+        where = "a %s field, clipboard keys %s" % (t["focus"], t["setting"])
+        if t["start"]:
+            problems.append("toolbar keys %s shown in %s when the field started" % (t["start"], where))
+        if t["after"]:
+            problems.append("toolbar keys %s shown in %s after a tap on its expand key" % (t["after"], where))
+    if not pinned_copy_shown:
+        problems.append("the pinned Copy key is not on the strip of the password field with the setting on: the copy could not be made")
     if copied != canary:
         problems.append("the copy key did not put the password field's text on the clipboard (got %r)" % copied)
     if sensitive is not True:

@@ -361,7 +361,7 @@ def _rehearsal(run, session):
     d.sh("settings put secure enabled_accessibility_services %s/taen.audit.ReadService; settings put secure accessibility_enabled 1" % HELPER)
     time.sleep(3)
     run.field("normal")
-    mark = len(fl.helper_log(run))
+    mark = fl.helper_mark(run)
     d.sh("input text '%s'" % CANARIES["trigger_word"])
     time.sleep(1.0)
     d.tap(990, 1822)  # Enter on the soft keyboard

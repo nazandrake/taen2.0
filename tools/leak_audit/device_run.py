@@ -113,6 +113,9 @@ class Run:
         raise RuntimeError("not found by scrolling: " + text)
 
     def field(self, focus="normal", **extras):
+        """Opens the helper's field. `normalize=False` (not an extra of the helper) leaves the keyboard as it is: normalize_keyboard taps (the arrow of the toolbar,
+        Close of the clipboard view), and a tap under the helper's overlay is a covered touch that makes the keyboard warn, which starts its 10 s wait for the next one."""
+        normalize = extras.pop("normalize", True)
         d = self.dev
         d.sh("am start %s -n %s --es focus %s%s" % (LAUNCH_FLAGS, HELPER_ACTIVITY, focus, "".join(
             (" --ez %s %s" % (k, str(v).lower())) if isinstance(v, bool) else (" --ei %s %d" % (k, v)) if isinstance(v, int) else (" --es %s '%s'" % (k, v)) for k, v in extras.items())))
@@ -123,7 +126,8 @@ class Run:
                     break
                 time.sleep(1)
             time.sleep(0.8)
-            self.normalize_keyboard()
+            if normalize:
+                self.normalize_keyboard()
 
     INPUT_TYPES = {"normal": 0x1, "password": 0x81}  # the inputType of the helper's fields (FieldActivity)
 

@@ -302,13 +302,29 @@ def clipboard_pin_checks():
 
 
 def secure_clipboard_checks():
-    """D6c detects each way the setting can leak: a paste key with the setting off, none with it on, an unflagged copy, a copy in the history, no control."""
+    """D6c detects each way the setting and the toolbar rule can leak: a paste key with the setting off, a missing key with it on, a toolbar (or its keys after the expand
+    key) in any password variation, an unflagged copy, a copy in the history, a missing control."""
     import device_checks as dc
     c = dc.CANARIES["clip_secure"]
-    good = dict(control_has_paste=True, off_has_paste=False, on_has_paste=True, copied=c, sensitive=True, history=["clip entry"], canary=c, kept_control=True)
+    on_keys = {k: True for k in dc.NUMBER_PASSWORD_KEYS}
+    closed = [dict(setting=s, focus=f, start=[], expand_found=True, after=[]) for s in ("off", "on") for f in ("password", "numberpassword", "visiblepassword", "webpassword")]
+    good = dict(control_has_paste=True, off_has_paste=False, on_keys=on_keys, toolbars=closed, control_toolbar=dict(start=[], expand_found=True, after=["Clipboard", "Undo"]),
+                pinned_copy_shown=True, copied=c, sensitive=True, history=["clip entry"], canary=c, kept_control=True)
+
+    def toolbar(**change):
+        return closed[:3] + [dict(closed[3], **change)] + closed[4:]
     planted = {
         "paste key with the setting off": dict(good, off_has_paste=True),
-        "no paste key with the setting on": dict(good, on_has_paste=False),
+        "no paste key with the setting on": dict(good, on_keys=dict(on_keys, Paste=False)),
+        "no select all with the setting on": dict(good, on_keys=dict(on_keys, **{"Select all": False})),
+        "no clear all with the setting on": dict(good, on_keys=dict(on_keys, **{"Clear all text": False})),
+        "toolbar keys when a web password field starts": dict(good, toolbars=toolbar(start=["Clipboard"])),
+        "the expand key of a web password field opens the toolbar": dict(good, toolbars=toolbar(after=["Clipboard", "Emoji"])),
+        "toolbar in a password field with the setting off": dict(good, toolbars=[dict(closed[0], start=["Undo"])] + closed[1:]),
+        "no password field looked at": dict(good, toolbars=[]),
+        "the plain field's expand key opens nothing": dict(good, control_toolbar=dict(start=[], expand_found=True, after=[])),
+        "no expand key in the plain field": dict(good, control_toolbar=dict(start=[], expand_found=False, after=["Clipboard"])),
+        "no pinned Copy key on the strip": dict(good, pinned_copy_shown=False),
         "copy not on the clipboard": dict(good, copied="other"),
         "copy not flagged sensitive": dict(good, sensitive=False),
         "flag unreadable": dict(good, sensitive=None),
@@ -320,7 +336,7 @@ def secure_clipboard_checks():
     control_ok = not dc.secure_clipboard_problems(**good)
     failed = {name: bool(dc.secure_clipboard_problems(**args)) for name, args in planted.items()}
     ok = control_ok and all(failed.values())
-    return [Result("T-D6c", "D6c passes on the clean data and fails on a paste key with the setting off, none with it on, an unflagged copy, a copy in the history and a missing control",
+    return [Result("T-D6c", "D6c passes on the clean data and fails on a paste key with the setting off, a missing paste, select all or clear all key with it on, toolbar keys in a password field, an expand key that opens them, an unflagged copy, a copy in the history and a missing control",
                    PASS if ok else FAIL, "control: %s; failed: %s" % ("clean" if control_ok else "problems", ", ".join("%s=%s" % kv for kv in failed.items())))]
 
 

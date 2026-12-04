@@ -81,7 +81,7 @@ class UntrustedOverlayIsAwaited(unittest.TestCase):
     def test_an_untrusted_window_at_once_needs_one_start(self):
         run = FakeRun([[dump(False)]])
         self.assertEqual(quick(fl.add_untrusted_overlay, run), 1)
-        self.assertEqual(run.fields, [("normal", {"overlay": True})])
+        self.assertEqual(run.fields, [("normal", {"overlay": True, "normalize": False})])  # no tap under the new window (see KeyboardWarnsOncePerInterval)
 
     def test_a_trusted_window_is_replaced_by_a_new_start(self):
         run = FakeRun([[dump(True)], [dump(True)], [dump(False)]])
@@ -145,10 +145,15 @@ class OverlayPhone:
     def helper_log(self, run):
         return list(self.lines)
 
+    def helper_mark(self, run):
+        self.lines.append("I/AuditHelper: audit-mark-%d" % len(self.lines))
+        return self.lines[-1].split(": ")[1]
+
 
 def overlay_rows(phone):
     run = types.SimpleNamespace(dev=phone, field=lambda *a, **k: None)
-    with mock.patch.object(fl, "add_untrusted_overlay", phone.add_untrusted_overlay), mock.patch.object(fl, "helper_log", phone.helper_log):
+    with mock.patch.object(fl, "add_untrusted_overlay", phone.add_untrusted_overlay), mock.patch.object(fl, "helper_log", phone.helper_log), \
+            mock.patch.object(fl, "helper_mark", phone.helper_mark):
         return {r.ident: r for r in quick(fl.overlay_warning_checks, run, NEEDLE)}
 
 
@@ -180,3 +185,112 @@ class OverlayControlIsItsOwnRow(unittest.TestCase):
         failed = overlay_rows(OverlayPhone(2, warns_without_overlay=True))
         self.assertEqual(failed["D7o"].status, FAIL)
         self.assertIn("without any overlay", failed["D7o"].summary)
+
+
+class KeyboardPhone:
+    """The keyboard's side of D7o as measured on the reference phone with 2.0.10: a tap under an untrusted overlay makes it warn, but at most once in
+    OverlayGuard.WARN_INTERVAL_MILLIS (10 s); an empty field shows the toolbar, so normalize_keyboard (every run.field) taps its arrow. Time is the sum of the sleeps."""
+
+    INTERVAL_S = 10
+
+    def __init__(self):
+        self.now, self.overlay, self.last_warning, self.lines = 0.0, False, None, []
+        self.dev = self
+
+    def sleep(self, seconds):
+        self.now += seconds
+
+    def sh(self, cmd, timeout=120):
+        if cmd == "dumpsys input":
+            return dump(False) if self.overlay else dump()
+        if cmd.startswith("log -t AuditHelper -p i "):
+            self.lines.append("I/AuditHelper: " + cmd.split()[-1])
+        return ""
+
+    def tap(self, x, y):
+        self.lines.append(TYPED)
+        if self.overlay and (self.last_warning is None or self.now - self.last_warning >= self.INTERVAL_S):
+            self.last_warning = self.now
+            self.lines.append(TOAST)
+
+    def field(self, focus="normal", **extras):
+        self.now += 2.5
+        if extras.get("overlay"):
+            self.overlay = True
+            self.lines.append("I/AuditHelper: overlay added")
+        if extras.get("normalize", True):
+            self.tap(0, 0)  # the toolbar arrow
+
+    def helper_log(self, run):
+        return list(self.lines)
+
+
+class KeyboardWarnsOncePerInterval(unittest.TestCase):
+    """D7o failed 5 of 5 on 2.0.10: starting the overlay tapped the toolbar arrow under it, the keyboard warned for that tap, and the taps of the check, 3 to 8 s
+    later, fell in its 10 s wait."""
+
+    def rows(self, phone):
+        run = types.SimpleNamespace(dev=phone, field=phone.field)
+        with mock.patch.object(fl.time, "sleep", phone.sleep), mock.patch.object(fl, "helper_log", phone.helper_log):
+            return {r.ident: r for r in fl.overlay_warning_checks(run, NEEDLE)}
+
+    def test_the_covered_taps_of_the_check_get_the_warning(self):
+        rows = self.rows(KeyboardPhone())
+        self.assertEqual(rows["D7o"].status, PASS)
+        self.assertIn("toast", rows["D7o"].summary)
+
+    def test_the_start_of_the_overlay_taps_nothing(self):
+        phone = KeyboardPhone()
+        run = types.SimpleNamespace(dev=phone, field=phone.field)
+        with mock.patch.object(fl.time, "sleep", phone.sleep):
+            fl.add_untrusted_overlay(run)
+        self.assertEqual(phone.lines.count(TYPED), 0)  # the field start made no tap
+        self.assertEqual(phone.lines.count(TOAST), 0)
+        self.assertIsNone(phone.last_warning)
+
+    def test_the_old_start_fails_the_same_check_positive_control(self):
+        """The keyboard model reproduces the failure when the start does tap: the check then sees no toast."""
+        phone = KeyboardPhone()
+        run = types.SimpleNamespace(dev=phone, field=lambda focus="normal", **extras: phone.field(focus, **{k: v for k, v in extras.items() if k != "normalize"}))
+        with mock.patch.object(fl.time, "sleep", phone.sleep), mock.patch.object(fl, "helper_log", phone.helper_log):
+            rows = {r.ident: r for r in fl.overlay_warning_checks(run, NEEDLE)}
+        self.assertEqual(rows["D7o"].status, FAIL)
+        self.assertIn("no overlay warning toast", rows["D7o"].summary)
+
+
+class HelperLogMarks(unittest.TestCase):
+    """A count of the log's lines moves when the phone's 256 KiB log buffer wraps (498 helper lines, 21 fewer a minute later, measured): marks are lines."""
+
+    def test_lines_after_the_mark_line_only(self):
+        log = ["I: a11y toast old", "I: audit-mark-7", "I: a11y toast new"]
+        self.assertEqual(fl.lines_since(log, "audit-mark-7"), ["I: a11y toast new"])
+
+    def test_a_wrapped_buffer_still_yields_the_new_lines(self):
+        before = ["I: x%d" % i for i in range(5)] + ["I: audit-mark-7"]
+        after = before[3:] + ["I: a11y class=android.widget.Toast text=" + NEEDLE]  # three old lines fell out; the count 6 would now skip the toast
+        self.assertEqual(len(before), 6)
+        self.assertEqual(after[len(before):], [])  # the old way (a slice from the count) sees nothing
+        run = types.SimpleNamespace()
+        with mock.patch.object(fl, "helper_log", lambda r: after):
+            self.assertEqual(len(fl.toasts_since(run, "audit-mark-7", NEEDLE)), 1)
+
+    def test_a_mark_that_fell_out_leaves_only_newer_lines(self):
+        self.assertEqual(fl.lines_since(["I: a", "I: b"], "audit-mark-gone"), ["I: a", "I: b"])
+
+    def test_a_toast_before_the_mark_is_not_counted(self):
+        log = ["I: a11y class=android.widget.Toast text=" + NEEDLE, "I: audit-mark-7"]
+        with mock.patch.object(fl, "helper_log", lambda r: log):
+            self.assertEqual(fl.toasts_since(types.SimpleNamespace(), "audit-mark-7", NEEDLE), [])
+
+    def test_the_mark_is_written_and_found_again(self):
+        phone = KeyboardPhone()
+        with mock.patch.object(fl, "helper_log", phone.helper_log), mock.patch.object(fl.time, "sleep", phone.sleep):
+            mark = fl.helper_mark(phone)
+        self.assertTrue(mark.startswith("audit-mark-"))
+        self.assertIn("I/AuditHelper: " + mark, phone.lines)
+
+    def test_a_mark_that_does_not_arrive_raises(self):
+        phone = types.SimpleNamespace(dev=types.SimpleNamespace(sh=lambda cmd, timeout=120: ""))
+        with mock.patch.object(fl, "helper_log", lambda r: []), mock.patch.object(fl.time, "sleep", lambda s: None):
+            with self.assertRaisesRegex(RuntimeError, "mark line did not reach"):
+                fl.helper_mark(phone)

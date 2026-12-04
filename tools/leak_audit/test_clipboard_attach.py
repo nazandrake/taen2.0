@@ -160,24 +160,24 @@ class A11yWaitTest(unittest.TestCase):
 
     def test_it_returns_when_the_service_has_connected_after_the_mark(self):
         calls = []
-        old = ["I AuditHelper: a11y service connected"]  # an earlier session's line: before the mark, not this one
+        old = ["I AuditHelper: a11y service connected", "I AuditHelper: audit-mark-1"]  # an earlier session's line: before the mark, not this one
         fl.helper_log = lambda run: calls.append(1) or (old if len(calls) < 3 else old + ["I AuditHelper: a11y type=1", "I AuditHelper: a11y service connected"])
-        fl.wait_service_connected(None, mark=1)
+        fl.wait_service_connected(None, mark="audit-mark-1")
         self.assertEqual(len(calls), 3)
 
     def test_a_connected_line_from_before_the_mark_does_not_count(self):
-        fl.helper_log = lambda run: ["I AuditHelper: a11y service connected"]
+        fl.helper_log = lambda run: ["I AuditHelper: a11y service connected", "I AuditHelper: audit-mark-1"]
         clock = iter(range(0, 1000))
         fl.time.time = lambda: next(clock)
         with self.assertRaisesRegex(RuntimeError, "did not connect"):
-            fl.wait_service_connected(None, mark=1, timeout=5)
+            fl.wait_service_connected(None, mark="audit-mark-1", timeout=5)
 
     def test_a_service_that_never_connects_raises(self):
         fl.helper_log = lambda run: []
         clock = iter(range(0, 1000))
         fl.time.time = lambda: next(clock)
         with self.assertRaisesRegex(RuntimeError, "did not connect"):
-            fl.wait_service_connected(None, mark=0, timeout=5)
+            fl.wait_service_connected(None, mark="audit-mark-1", timeout=5)
 
 
 class CanaryTest(unittest.TestCase):

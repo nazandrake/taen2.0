@@ -317,17 +317,39 @@ def helper_log(run):
     return run.dev.adb("logcat", "-d", "-s", "AuditHelper:I").stdout.decode(errors="replace").splitlines()
 
 
+def helper_mark(run):
+    """A point in the helper's log that later reads count from: a line of its own (tag AuditHelper), found again by its text. A line COUNT is no mark: the main
+    log buffer of the phone holds 256 KiB, the helper's accessibility service writes a line for every event of the screen, and the buffer wraps within one check
+    (measured on the reference phone: 498 helper lines, 21 fewer a minute later), which moves a count past lines that are new. Raises when the line did not arrive."""
+    token = "audit-mark-%d" % time.time_ns()
+    run.dev.sh("log -t AuditHelper -p i %s" % token)
+    for _ in range(10):
+        if any(token in l for l in helper_log(run)):
+            return token
+        time.sleep(0.3)
+    raise RuntimeError("the audit's mark line did not reach the helper's log")
+
+
+def lines_since(lines, mark):
+    """The lines of the helper's log after the line that holds `mark`. When the mark line itself is gone the buffer wrapped past it, and every line that is left
+    is newer than it (the lines before it were written earlier and are gone first)."""
+    for i in range(len(lines) - 1, -1, -1):
+        if mark in lines[i]:
+            return lines[i + 1:]
+    return lines
+
+
 def toasts_since(run, mark, needle):
-    """Toast texts (the helper's accessibility service receives the toast events) logged after line `mark` that contain `needle`."""
-    return [l for l in helper_log(run)[mark:] if "class=android.widget.Toast" in l and needle in l]
+    """Toast texts (the helper's accessibility service receives the toast events) logged after `mark` (helper_mark) that contain `needle`."""
+    return [l for l in lines_since(helper_log(run), mark) if "class=android.widget.Toast" in l and needle in l]
 
 
 def wait_service_connected(run, mark, timeout=15):
-    """The helper's accessibility service has to be bound before the keyboard's toasts can be seen through it: waits for its own log line after line `mark`
-    (the helper_log length before the service was enabled), not for a fixed time. A service that does not connect raises (the check is a GAP)."""
+    """The helper's accessibility service has to be bound before the keyboard's toasts can be seen through it: waits for its own log line after `mark`
+    (helper_mark, taken before the service was enabled), not for a fixed time. A service that does not connect raises (the check is a GAP)."""
     end = time.time() + timeout
     while time.time() < end:
-        if any("a11y service connected" in l for l in helper_log(run)[mark:]):
+        if any("a11y service connected" in l for l in lines_since(helper_log(run), mark)):
             return
         time.sleep(0.5)
     raise RuntimeError("the helper's accessibility service did not connect within %d s" % timeout)
@@ -373,7 +395,9 @@ def add_untrusted_overlay(run):
     """Starts the helper with its overlay window until Android shows it as an untrusted one (the check taps under it); returns the number of starts
     it took, or None when no start gave one."""
     for start in range(1, OVERLAY_TRIES + 1):
-        run.field("normal", overlay=True)
+        # no tap under the new window (normalize=False): since 2.0.10 an empty field shows the toolbar, so normalize_keyboard taps its arrow, that tap is a
+        # covered touch, the keyboard warns for it, and its 10 s wait for the next warning then swallowed the taps of D7o (found 2026-12-04, 5 of 5 failed)
+        run.field("normal", overlay=True, normalize=False)
         time.sleep(1)
         state = "absent"
         for _ in range(OVERLAY_POLLS):
@@ -406,16 +430,16 @@ def a11y_and_overlay(run):
     run.field("normal")
     time.sleep(2)
     # enable the helper's reading service; the keyboard warns when input starts in a field
-    mark_connect = len(helper_log(run))
+    mark_connect = helper_mark(run)
     d.sh("settings put secure enabled_accessibility_services %s/taen.audit.ReadService; settings put secure accessibility_enabled 1" % HELPER)
     wait_service_connected(run, mark_connect)
     time.sleep(1)
-    mark = len(helper_log(run))
+    mark = helper_mark(run)
     run.field("normal")
     time.sleep(5)
     seen = toasts_since(run, mark, a11y_needle)
     # control: a second start of input with the same service does not warn again (the warning is for a change of the set)
-    mark2 = len(helper_log(run))
+    mark2 = helper_mark(run)
     run.field("normal")
     time.sleep(5)
     again = toasts_since(run, mark2, a11y_needle)
@@ -432,12 +456,12 @@ def a11y_and_overlay(run):
                        "toast: %s; no repeat on the second start; status: %r" % (seen[0].split("text=")[-1][:90] if seen else None, status_some[0][:80] if status_some else None),
                        ["toast: %s" % [l[-130:] for l in seen[:1]], "status: %s" % status_some[:1]]))
     # what that service could read (information, a limitation the keyboard can only warn about)
-    mark3 = len(helper_log(run))
+    mark3 = helper_mark(run)
     run.field("normal")
     d.type_keys("en", "abc ")
     run.field("password")
     d.type_keys("en", "xyz ")
-    ev = [l for l in helper_log(run)[mark3:] if "a11y" in l and ("abc" in l or "xyz" in l or "\u2022" in l)]
+    ev = [l for l in lines_since(helper_log(run), mark3) if "a11y" in l and ("abc" in l or "xyz" in l or "\u2022" in l)]
     out.append(Result("D7i", "What an enabled reading service sees of typing (limitation, PRIVACY.md 'What a keyboard cannot protect against')", INFO,
                       "%d event line(s) with typed text from the helper's log" % len(ev), [l[-150:] for l in ev[:8]]))
     out += overlay_warning_checks(run, overlay_needle)
@@ -454,13 +478,14 @@ def overlay_warning_checks(run, overlay_needle):
     d.sh("appops set %s SYSTEM_ALERT_WINDOW allow" % HELPER)
     run.field("normal")
     time.sleep(3)  # the first tap right after a uiautomator dump can be lost: wait, then tap three times
-    mark4 = len(helper_log(run))
+    mark4 = helper_mark(run)
     for _ in range(3):
         d.tap(900, 1660)
         time.sleep(1.5)
     time.sleep(3)
     none = toasts_since(run, mark4, overlay_needle)
-    typed = [l for l in helper_log(run)[mark4:] if "a11y type=16 " in l and "class=android.widget.EditText" in l]  # TYPE_VIEW_TEXT_CHANGED
+    typed = [l for l in lines_since(helper_log(run), mark4) if "a11y type=16 " in l and "class=android.widget.EditText" in l]  # TYPE_VIEW_TEXT_CHANGED
+    mark_overlay = helper_mark(run)
     starts = add_untrusted_overlay(run)
     time.sleep(3)
     if starts is None:
@@ -476,13 +501,13 @@ def overlay_warning_checks(run, overlay_needle):
         else:
             out.append(verdict("D7o-c", title, [], "three taps on the keyboard with no overlay window typed %d change(s) into the field: no warning toast" % len(typed)))
     else:
-        mark5 = len(helper_log(run))
+        mark5 = helper_mark(run)
         for _ in range(3):
             d.tap(900, 1660)  # outside the overlay's corner
             time.sleep(1.5)
         time.sleep(3)
         seen2 = toasts_since(run, mark5, overlay_needle)
-        added = any("overlay added" in l for l in helper_log(run))
+        added = any("overlay added" in l for l in lines_since(helper_log(run), mark_overlay))  # this run's overlay, not a line of an earlier session in the log
         problems = []
         if none:
             problems.append("overlay warning without any overlay (control)")
@@ -634,49 +659,120 @@ def set_clipboard_secure_fields(run):
     time.sleep(1)
 
 
+PASSWORD_FOCUSES = ("password", "numberpassword", "visiblepassword", "webpassword")  # the four password variations of PrivacyPolicy (the helper has a field for each)
+
+
+def keyboard_key(run, desc):
+    """The key (an ImageButton) of the keyboard window, not of the helper, whose description is `desc`, or None. The Paste chip of a fresh copy is a TextView with the
+    same description (2.0.4: also in a password field): it is no key of the strip, so it does not count."""
+    return next((n for n in run.dev.nodes(True) if n["pkg"].startswith(run.pkg) and n["class"] == "ImageButton" and n["desc"] == desc), None)
+
+
+def toolbar_keys_shown(run):
+    """The keys that only the toolbar has (TOOLBAR_ONLY_KEYS) that are on the screen now."""
+    shown = {n["desc"] or n["text"] for n in run.dev.nodes(True) if n["pkg"].startswith(run.pkg)}
+    return [k for k in dc.TOOLBAR_ONLY_KEYS if k in shown]
+
+
+def expand_state(run, focus, setting="", normalize=True):
+    """The toolbar of a field: the toolbar-only keys on the screen when the field has started, whether it has an expand key ("More keys", in a password field the
+    incognito sign), and the toolbar-only keys after one tap on it. A password field starts right after a normal field that left its toolbar open: the policy has
+    to close it, so the password field is not normalized (that would tap the arrow and close it for the policy)."""
+    run.field("normal")
+    run.toolbar_open()
+    run.field(focus, normalize=normalize)
+    start = toolbar_keys_shown(run)
+    expand = keyboard_key(run, "More keys")
+    if expand:
+        run.dev.tap(expand["cx"], expand["cy"])
+        time.sleep(1.2)
+    return {"setting": setting, "focus": focus, "start": start, "expand_found": bool(expand), "after": toolbar_keys_shown(run)}
+
+
+def set_pinned_copy_key(run, pinned):
+    """Pins the Copy key to the strip (Toolbar > Select pinned toolbar keys: its switch, OK) or puts the pinned keys back to the default (the dialog's Default
+    button). In a password field with "Clipboard keys in password fields" on the pinned keys are the only keys the strip has besides paste, select all and clear all
+    of a number field: a pinned Copy key is the keyboard's own way to copy there, since the toolbar (and so its Clipboard view) never opens."""
+    d = run.dev
+    run.settings_home()
+    run.open_section("Toolbar")
+    time.sleep(1)
+    run.scroll_to("Select pinned toolbar keys", exact=False)
+    d.tap_text("Select pinned toolbar keys")
+    time.sleep(1.5)
+    if not pinned:
+        d.tap_text("Default", exact=True)
+        time.sleep(1.5)
+        return
+    for _ in range(6):  # the dialog lists every toolbar key; Copy is near the end
+        nodes = d.nodes()
+        row = next((n for n in nodes if n["class"] == "TextView" and n["text"] == "Copy" and 700 < n["cy"] < 1650), None)
+        if row:
+            break
+        d.sh("input swipe 540 1500 540 1000 300")
+        time.sleep(0.9)
+    else:
+        raise RuntimeError("the Copy key is not in the pinned toolbar keys dialog: %s" % d.texts()[:12])
+    switch = next((n for n in nodes if n["clickable"] and n["bounds"][0] >= 780 and n["bounds"][1] <= row["cy"] <= n["bounds"][3]), None)
+    if not switch:
+        raise RuntimeError("no switch in the row of the Copy key")
+    d.tap(switch["cx"], switch["cy"])
+    time.sleep(0.8)
+    d.tap_text("OK", exact=True)
+    time.sleep(1.5)
+
+
+def copy_from_password_field(run, text):
+    """Types `text` in a password field and taps the Copy key on its strip (the key pinned by set_pinned_copy_key; with no selection it copies the whole field text).
+    Returns (the key was there, the text of the system clip, its sensitive flag) read as another app reads them."""
+    d = run.dev
+    run.field("password")
+    d.type_keys("en", text)
+    copy = keyboard_key(run, "Copy")
+    if copy:
+        d.tap(copy["cx"], copy["cy"])
+        time.sleep(1)
+    copied, sensitive = run.read_system_clip_flag()
+    return bool(copy), copied, sensitive
+
+
 def secure_clipboard_check(run):
-    """D6c: the setting "Clipboard keys in password fields". Off (the default): a number password field has no paste key on its strip, a plain number field has
-    it (control). On: it has it, and a copy made in a password field with the keyboard's own keys (select all in the toolbar, Copy in the clipboard view) reaches the
-    system clipboard flagged sensitive and never enters the history (the earlier normal copy of D6 is still there: positive control). The setting is turned off again."""
+    """D6c: the setting "Clipboard keys in password fields" and the toolbar rule of 2.0.10 (PrivacyPolicy.Decision.toolbar). Off (the default): a number password
+    field has no paste key on its strip, a plain number field has it (control). On: the number password field has paste, select all and clear all. In both states no
+    password variation (text, visible, web, number) shows toolbar keys when the field starts after a field that left the toolbar open, and its expand key opens
+    nothing; the plain field's expand key opens the toolbar (control). With the setting on and a Copy key pinned, a copy made in a password field reaches the system
+    clipboard flagged sensitive and never enters the history (the earlier normal copy of D6 is still there: positive control). Setting and pin are put back."""
     d = run.dev
 
-    def has_paste(focus):
+    def keys_of(focus):
         run.field(focus)
-        return bool(d.find("Paste", windows=True, exact=True))
+        return {k: bool(keyboard_key(run, k)) for k in dc.NUMBER_PASSWORD_KEYS}
 
-    control = has_paste("number")
-    off_has = has_paste("numberpassword")
+    control = keys_of("number")["Paste"]
+    off_has = keys_of("numberpassword")["Paste"]
+    control_toolbar = expand_state(run, "normal")
+    toolbars = [expand_state(run, f, "off", normalize=False) for f in PASSWORD_FOCUSES]
     set_clipboard_secure_fields(run)
     try:
-        on_has = has_paste("numberpassword")
-        run.field("password")
-        d.type_keys("en", CANARIES["clip_secure"])
-        run.toolbar_open()
-        select = d.find("Select all", windows=True, exact=True)
-        if select:
-            d.tap(select["cx"], select["cy"])
-            time.sleep(0.8)
-        clip_key = d.find("Clipboard", windows=True, exact=True)
-        if clip_key:
-            d.tap(clip_key["cx"], clip_key["cy"])
-            time.sleep(1.5)
-        copy = d.find("Copy", windows=True, exact=True)
-        if copy:
-            d.tap(copy["cx"], copy["cy"])
-            time.sleep(1)
-        run.close_clipboard()
-        copied, sensitive = run.read_system_clip_flag()
+        on_keys = keys_of("numberpassword")
+        toolbars += [expand_state(run, f, "on", normalize=False) for f in PASSWORD_FOCUSES]
+        try:
+            set_pinned_copy_key(run, True)
+            shown, copied, sensitive = copy_from_password_field(run, CANARIES["clip_secure"])
+        finally:
+            set_pinned_copy_key(run, False)
         run.field("normal")
         history = run.clipboard_entries()
         kept_control = bool(d.find("Close clipboard history", windows=True)) and any(CANARIES["clip_normal"] in t for t in history)
         run.close_clipboard()
     finally:
         set_clipboard_secure_fields(run)
-    problems = dc.secure_clipboard_problems(control, off_has, on_has, copied, sensitive, history, CANARIES["clip_secure"], kept_control,
+    problems = dc.secure_clipboard_problems(control, off_has, on_keys, toolbars, control_toolbar, shown, copied, sensitive, history, CANARIES["clip_secure"], kept_control,
                                             never_kept=(CANARIES["clip_password"], CANARIES["clip_sensitive"]))
-    return verdict("D6c", "Clipboard keys in password fields: off by default, on gives a number password field its paste key, a copy from a password field is flagged sensitive and never kept", problems,
-                   "paste key: plain number field %s, number password off %s, on %s; the copy is sensitive %s and not in the history %s" % (control, off_has, on_has, sensitive, history),
-                   ["history: %s" % history, "copied: %r" % copied])
+    return verdict("D6c", "Clipboard keys in password fields: off by default, on gives a number password field paste, select all and clear all; no password field shows the toolbar; a copy from a password field is flagged sensitive and never kept", problems,
+                   "paste key: plain number field %s, number password off %s; on: %s; toolbar keys in %d password field starts (4 variations, setting off and on) and after their expand key: none, the plain field's expand key opens them (%s); the pinned-Copy copy is sensitive %s and not in the history %s" % (
+                       control, off_has, on_keys, len(toolbars), control_toolbar["after"], sensitive, history),
+                   ["history: %s" % history, "copied: %r" % copied, "toolbars: %s" % toolbars])
 
 
 def set_suggest_clipboard(run):
@@ -700,8 +796,8 @@ def suggestion_chip(run):
 
 def secure_suggestion_check(run):
     """D6d: with "Suggest clipboard content" and "Clipboard keys in password fields" on, a normal copy is offered as a clipboard suggestion in the next normal field
-    (control), and a copy made in a password field with the keyboard's own keys (flagged sensitive) is not offered there, neither as text nor as stars.
-    Both settings are turned off again."""
+    (control), and a copy made in a password field with the Copy key pinned to its strip (the keyboard's own copy, flagged sensitive; see set_pinned_copy_key) is not
+    offered there, neither as text nor as stars. Both settings and the pin are put back."""
     d = run.dev
     set_suggest_clipboard(run)
     set_clipboard_secure_fields(run)
@@ -710,23 +806,11 @@ def secure_suggestion_check(run):
         time.sleep(1.5)
         run.field("normal")
         control_chip = suggestion_chip(run)
-        run.field("password")
-        d.type_keys("en", CANARIES["clip_secure_suggest"])
-        run.toolbar_open()
-        select = d.find("Select all", windows=True, exact=True)
-        if select:
-            d.tap(select["cx"], select["cy"])
-            time.sleep(0.8)
-        clip_key = d.find("Clipboard", windows=True, exact=True)
-        if clip_key:
-            d.tap(clip_key["cx"], clip_key["cy"])
-            time.sleep(1.5)
-        copy = d.find("Copy", windows=True, exact=True)
-        if copy:
-            d.tap(copy["cx"], copy["cy"])
-            time.sleep(1)
-        run.close_clipboard()
-        copied, sensitive = run.read_system_clip_flag()
+        try:
+            set_pinned_copy_key(run, True)
+            shown, copied, sensitive = copy_from_password_field(run, CANARIES["clip_secure_suggest"])
+        finally:
+            set_pinned_copy_key(run, False)
         run.field("normal")
         chip_after = suggestion_chip(run)
         strip_after = [x["text"] or x["desc"] for x in d.nodes(True) if x["pkg"].startswith(run.pkg) and (x["text"] or x["desc"])]
@@ -736,7 +820,7 @@ def secure_suggestion_check(run):
     problems = dc.secure_suggestion_problems(control_chip, copied, sensitive, chip_after, strip_after, CANARIES["clip_secure_suggest"], CANARIES["clip_suggest"])
     return verdict("D6d", "Clipboard suggestion: a copy made in a password field (flagged sensitive) is never offered in the next field; a normal copy is (control)", problems,
                    "normal copy offered as %r; the password copy (sensitive %s) is offered as %r" % (control_chip, sensitive, chip_after),
-                   ["strip after the password copy: %s" % strip_after, "copied: %r" % copied])
+                   ["strip after the password copy: %s" % strip_after, "copied: %r" % copied, "pinned Copy key on the password field's strip: %s" % shown])
 
 
 def language_key_check(run):
