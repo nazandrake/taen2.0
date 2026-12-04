@@ -280,6 +280,55 @@ class SuggestionAfterAPasswordCopy(NoWaits):
         self.assertIn("offered as a clipboard suggestion in the next field (chip %r)" % SECURE_SUGGEST, r.summary)
 
 
+class OneSectionOnly(unittest.TestCase):
+    """ime_input_state reads Taen's own "Input method service state for" section only, up to the next top-level line, never what a later section says. The base is
+    the keyboard's section of the real dump (REAL, reference phone) with the helper's mark; another service's section is the same text under another service."""
+    MARK = dc.FIELD_MARK + "normal.17"
+    TAEN = REAL[REAL.index("Input method service state for"):REAL.index("Last computed insets:")].replace("privateImeOptions=null", "privateImeOptions=" + MARK)
+    OTHER = TAEN.replace("helium314.keyboard.latin.LatinIME@32c0897", "com.other.ime.OtherIME@77aa")
+    PREFIX, TRAIL = REAL[:REAL.index("Input method service state for")], REAL[REAL.index("Last computed insets:"):]
+    NOT_STARTED = TAEN.replace("mInputStarted=true", "mInputStarted=false").replace("mInputViewStarted=true", "mInputViewStarted=false").replace(
+        "mDecorViewVisible=true", "mDecorViewVisible=false")
+
+    def proof(self, *sections):
+        return dc.binding_proof(dc.ime_input_state(self.PREFIX + "".join(sections) + self.TRAIL), "taen.audit.helper", "normal.17")
+
+    def test_the_control_alone_is_proven(self):
+        self.assertIsNotNone(self.proof(self.TAEN))
+
+    def test_a_later_section_of_another_service_is_not_taens_proof(self):
+        self.assertIsNone(self.proof(self.NOT_STARTED, "\n" + self.OTHER))
+        state = dc.ime_input_state(self.PREFIX + self.NOT_STARTED + "\n" + self.OTHER + self.TRAIL)
+        self.assertEqual((state["service"], state["started"], state["visible"]), (dc.KEYBOARD_SERVICE, False, False))
+
+    def test_another_service_first_and_taen_second_reads_taens_values(self):
+        other_started_taen_not = self.OTHER
+        self.assertIsNone(self.proof(other_started_taen_not, "\n" + self.NOT_STARTED))
+        state = dc.ime_input_state(self.PREFIX + self.OTHER + "\n" + self.TAEN.replace("pid 17338", "pid 4242") + self.TRAIL)
+        self.assertEqual((state["service"], state["pid"], state["started"]), (dc.KEYBOARD_SERVICE, 4242, True))
+        self.assertIsNotNone(self.proof(self.OTHER.replace("pid 17338", "pid 1"), "\n" + self.TAEN))
+
+    def test_trailing_unrelated_sections_leave_the_proof_unchanged(self):
+        later = "Some other dump section:\n  mInputStarted=false mInputViewStarted=false\n  mDecorViewVisible=false\n  mInputBinding=InputBinding{x / uid 1 / pid 2}\n"
+        state = dc.ime_input_state(self.PREFIX + self.TAEN + later + self.TRAIL)
+        self.assertEqual(state, dc.ime_input_state(self.PREFIX + self.TAEN + self.TRAIL))
+        self.assertEqual((state["started"], state["visible"], state["pid"]), (True, True, 17338))
+
+    def test_an_editor_info_only_in_a_later_section_is_none(self):
+        no_info = self.TAEN[:self.TAEN.index("  mInputEditorInfo:")] + "  mShowInputRequested=true\n"
+        self.assertIsNone(dc.ime_input_state(self.PREFIX + no_info + "\n" + self.OTHER + self.TRAIL))
+        self.assertIsNotNone(dc.ime_input_state(self.PREFIX + self.TAEN + self.TRAIL))  # control: the same dump with its own EditorInfo is read
+
+    def test_fields_missing_from_taens_section_are_not_taken_from_a_later_one(self):
+        no_binding = self.TAEN.replace("  mInputBinding=InputBinding{android.os.BinderProxy@78c0b00 / uid 10963 / pid 17338}\n", "")
+        no_visible = self.TAEN.replace("mDecorViewVisible=true ", "")
+        self.assertIsNone(dc.ime_input_state(self.PREFIX + no_binding + "\n" + self.OTHER + self.TRAIL)["pid"])
+        self.assertFalse(dc.ime_input_state(self.PREFIX + no_visible + "\n" + self.OTHER + self.TRAIL)["visible"])
+
+    def test_only_another_service_is_none(self):
+        self.assertIsNone(dc.ime_input_state(self.PREFIX + self.OTHER + self.TRAIL))
+
+
 class BindingProof(unittest.TestCase):
     """device_checks.binding_proof on the keyboard's own section of a real dump (reference phone, Android 12) with the helper's mark."""
 

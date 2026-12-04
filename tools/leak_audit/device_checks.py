@@ -164,15 +164,27 @@ def entry_pin_node(nodes, entry):
     return best[1] if best else None
 
 
+def _keyboard_section(dump):
+    """The text of Taen's own "Input method service state for <KEYBOARD_SERVICE>@..." section: after its header, up to the next line that starts at column 0
+    (the next section or any later block; the lines of a section are indented) or the end of the dump. Sections of other services are skipped. None when
+    Taen has none. Every field of ime_input_state is read from this text only."""
+    for header in re.finditer(r"^Input method service state for ([\w.$]+)@", dump, re.M):
+        if header.group(1) != KEYBOARD_SERVICE:
+            continue
+        rest = dump[header.end():]
+        end = re.compile(r"^\S", re.M).search(rest, rest.find("\n") + 1)  # skip the rest of the header line (its hash)
+        return header.group(1) + "@" + (rest[:end.start()] if end else rest)
+    return None
+
+
 def ime_input_state(dump):
     """What the keyboard service says about its own input in `dumpsys input_method` (the section "Input method service state for <service>"):
     {"service", "started", "view_started", "visible", "input_type", "package", "private", "pid"} of the field it started input in last, or None when the dump
     has no such section. Read from the keyboard side, not from the system's record of the focused client: the system knows the client before the keyboard
     has started its input there. "private" is the field's privateImeOptions (None when it has none)."""
-    section = dump.split("Input method service state for", 1)
-    if len(section) < 2:
+    text = _keyboard_section(dump)
+    if text is None:
         return None
-    text = section[1]
     service = re.match(r"\s*([\w.$]+)@", text)
     started = re.search(r"mInputStarted=(true|false) mInputViewStarted=(true|false)", text)
     visible = re.search(r"mDecorViewVisible=(true|false)", text)
