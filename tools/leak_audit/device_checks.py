@@ -202,11 +202,20 @@ def clipboard_race_problems(history, history_shown, password_canaries, control_c
     return problems
 
 
+STRIP_UP_KEY = "More keys"  # the expand key: on the strip of every field the keyboard shows in (a normal field and the four password variations alike, measured on 2.0.10)
+
+
+def strip_is_up(strip):
+    """The keyboard was on the screen in the reading: its strip, with the expand key, is in the list of the keyboard window's texts. A negative reading (no chip, no key,
+    no toolbar) says something only then."""
+    return STRIP_UP_KEY in strip
+
+
 NUMBER_PASSWORD_KEYS = ("Paste", "Select all", "Clear all text")  # the strip keys of a number password field with "Clipboard keys in password fields" on
 TOOLBAR_ONLY_KEYS = ("Clipboard", "Emoji", "Undo", "One-handed mode", "Settings")  # keys of the toolbar that no password field has, whatever the setting says
 
 
-def secure_clipboard_problems(control_has_paste, off_has_paste, on_keys, toolbars, control_toolbar, pinned_copy_shown, copied, sensitive, history, canary, kept_control,
+def secure_clipboard_problems(control_has_paste, off_has_paste, off_strip_up, on_keys, toolbars, control_toolbar, pinned_copy_shown, copied, sensitive, history, canary, kept_control,
                               never_kept=()):
     """D6c: the setting "Clipboard keys in password fields" and the toolbar rule of 2.0.10. The plain number field has the paste key on its strip (control), a number
     password field has it only with the setting on and then paste, select all and clear all (on_keys: key -> shown). No password variation has toolbar keys when the field
@@ -219,6 +228,8 @@ def secure_clipboard_problems(control_has_paste, off_has_paste, on_keys, toolbar
         problems.append("no paste key on the strip of a plain number field: the check has no positive control")
     if off_has_paste:
         problems.append("a number password field has the paste key with the setting off")
+    if not off_strip_up:
+        problems.append("the keyboard's strip was not on the screen in the number password field with the setting off: a missing paste key proves nothing")
     for key in NUMBER_PASSWORD_KEYS:
         if not on_keys.get(key):
             problems.append("a number password field has no %r key with the setting on" % key)
@@ -228,6 +239,10 @@ def secure_clipboard_problems(control_has_paste, off_has_paste, on_keys, toolbar
         problems.append("no password field was looked at for the toolbar")
     for t in toolbars:
         where = "a %s field, clipboard keys %s" % (t["focus"], t["setting"])
+        if not t["expand_found"]:  # every password variation shows the expand key; without it the empty readings below come from a screen without the keyboard
+            problems.append("the keyboard's strip was not on the screen in %s when the field started (no expand key): the readings prove nothing" % where)
+        if not t.get("after_up"):
+            problems.append("the keyboard was not on the screen in %s after the tap on its expand key: the reading proves nothing" % where)
         if t["start"]:
             problems.append("toolbar keys %s shown in %s when the field started" % (t["start"], where))
         if t["after"]:
@@ -248,11 +263,26 @@ def secure_clipboard_problems(control_has_paste, off_has_paste, on_keys, toolbar
     return problems
 
 
+def a11y_warning_problems(needle, seen, again, again_strip_up, status_some):
+    """D7: the toast came on the first start of input with the service on (seen), did not repeat on the second (again; only a reading with the keyboard's strip on the
+    screen in that field, again_strip_up, says so), and the Privacy status line lists the service (status_some)."""
+    problems = []
+    if not seen:
+        problems.append("no warning toast ('%s') when input started with an accessibility service that reads the screen on" % needle)
+    if not again_strip_up:
+        problems.append("the keyboard's strip was not on the screen in the second field: no repeat of the warning there proves nothing")
+    if again:
+        problems.append("the warning repeated on the second start of input in a normal field (control)")
+    if not status_some:
+        problems.append("the Privacy status line did not list the service")
+    return problems
+
+
 def secure_suggestion_problems(control_chip, copied, sensitive, chip_next, strip_next, chip_after, strip_after, canary, control_canary):
     """D6d: a copy flagged sensitive is never offered as a clipboard suggestion. control_chip: the text of the clipboard suggestion shown in a normal field after a
     normal copy (None when none is shown); copied, sensitive: the system clip after the copy in a password field; chip_next, strip_next: the suggestion text (None
     when none) and every text of the keyboard window in the first normal field after that copy (the field that reads the clip); chip_after, strip_after: the same in
-    the normal field opened after it. A starred chip (the password's length in stars) counts as offered."""
+    the normal field opened after it, each with the keyboard's strip on the screen (its expand key). A starred chip (the password's length in stars) counts as offered."""
     problems = []
     if not control_chip or control_canary not in control_chip:
         problems.append("a normal copy was not offered in the next field (chip %r): the check has no positive control" % control_chip)
@@ -262,6 +292,8 @@ def secure_suggestion_problems(control_chip, copied, sensitive, chip_next, strip
         problems.append("the copy made in a password field is not flagged sensitive (flag %r)" % sensitive)
     stars = "*" * len(canary)
     for where, chip, strip in (("next", chip_next, strip_next), ("later", chip_after, strip_after)):
+        if not strip_is_up(strip):  # without the keyboard on the screen "no chip" is no reading
+            problems.append("the keyboard's strip was not on the screen in the %s field (texts: %s): no chip there proves nothing" % (where, strip))
         if chip is not None:
             problems.append("the copy made in a password field is offered as a clipboard suggestion in the %s field (chip %r)" % (where, chip))
         if any(canary in t or stars in t for t in strip):

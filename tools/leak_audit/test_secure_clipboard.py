@@ -19,12 +19,12 @@ PKG = "io.github.nazandrake.taen"
 
 
 def toolbars(**change):
-    rows = [dict(setting=s, focus=f, start=[], expand_found=True, after=[]) for s in ("off", "on") for f in fl.PASSWORD_FOCUSES]
+    rows = [dict(setting=s, focus=f, start=[], expand_found=True, after=[], after_up=True) for s in ("off", "on") for f in fl.PASSWORD_FOCUSES]
     return [dict(r, **change) if (r["setting"], r["focus"]) == ("on", "webpassword") else r for r in rows]
 
 
 def good(**change):
-    args = dict(control_has_paste=True, off_has_paste=False, on_keys={k: True for k in dc.NUMBER_PASSWORD_KEYS}, toolbars=toolbars(),
+    args = dict(control_has_paste=True, off_has_paste=False, off_strip_up=True, on_keys={k: True for k in dc.NUMBER_PASSWORD_KEYS}, toolbars=toolbars(),
                 control_toolbar=dict(start=[], expand_found=True, after=["Clipboard"]), pinned_copy_shown=True, copied=CANARY, sensitive=True,
                 history=["clip entry"], canary=CANARY, kept_control=True)
     args.update(change)
@@ -47,8 +47,20 @@ class SecureClipboardProblems(unittest.TestCase):
         p = dc.secure_clipboard_problems(**good(toolbars=toolbars(after=["Emoji"])))
         self.assertEqual(p, ["toolbar keys ['Emoji'] shown in a webpassword field, clipboard keys on after a tap on its expand key"])
 
-    def test_the_expand_key_missing_in_a_password_field_is_not_a_failure(self):  # nothing to open; the plain field's control proves the check can see the toolbar
-        self.assertEqual(dc.secure_clipboard_problems(**good(toolbars=toolbars(expand_found=False))), [])
+    def test_the_expand_key_missing_in_a_password_field_is_no_proof_that_the_keyboard_was_there(self):  # 2.0.10 measured: every password variation shows it; none means no strip
+        p = dc.secure_clipboard_problems(**good(toolbars=toolbars(expand_found=False)))
+        self.assertEqual(len(p), 1)
+        self.assertIn("keyboard's strip was not on the screen in a webpassword field, clipboard keys on when the field started", p[0])
+
+    def test_the_screen_after_the_tap_on_the_expand_key_has_to_show_the_keyboard(self):
+        p = dc.secure_clipboard_problems(**good(toolbars=toolbars(after_up=False)))
+        self.assertEqual(len(p), 1)
+        self.assertIn("keyboard was not on the screen in a webpassword field, clipboard keys on after the tap on its expand key", p[0])
+
+    def test_the_number_password_field_with_the_setting_off_has_to_show_the_keyboard(self):
+        p = dc.secure_clipboard_problems(**good(off_strip_up=False))
+        self.assertEqual(len(p), 1)
+        self.assertIn("keyboard's strip was not on the screen in the number password field with the setting off", p[0])
 
     def test_no_control_when_the_plain_field_does_not_open_its_toolbar(self):
         for control in (dict(start=[], expand_found=True, after=[]), dict(start=[], expand_found=False, after=["Clipboard"])):
@@ -144,12 +156,28 @@ class StepsOnThePhone(unittest.TestCase):
         state = fl.expand_state(phone, "webpassword", "on", normalize=False)
         order = [e for e in phone.events if e[0] in ("field", "toolbar_open", "tap")]
         self.assertEqual(order, [("field", "normal", {}), ("toolbar_open",), ("field", "webpassword", {"normalize": False}), ("tap", 50, 50)])
-        self.assertEqual(state, {"setting": "on", "focus": "webpassword", "start": [], "expand_found": True, "after": []})
+        self.assertEqual(state, {"setting": "on", "focus": "webpassword", "start": [], "expand_found": True, "after": [], "after_up": True})
 
     def test_toolbar_keys_on_the_screen_are_reported_at_both_moments(self):
         phone = FakePhone([node("More keys"), node("Clipboard")])
         self.assertEqual(fl.expand_state(phone, "password")["start"], ["Clipboard"])
         self.assertEqual(fl.expand_state(phone, "password")["after"], ["Clipboard"])
+
+    def test_the_start_and_the_expand_key_are_read_from_one_screen(self):  # a keyboard that comes up after the first look must not give an empty start and a found key
+        phone = FakePhone([])
+        screens = [[], [node("More keys", bounds=(0, 0, 100, 100)), node("Undo")], [node("More keys")]]
+        phone.nodes = lambda windows=False: screens.pop(0) if len(screens) > 1 else screens[0]
+        state = fl.expand_state(phone, "password")
+        self.assertEqual((state["start"], state["expand_found"]), ([], False))  # both from the empty first screen
+        later = FakePhone([node("More keys", bounds=(0, 0, 100, 100)), node("Undo")])
+        self.assertEqual((fl.expand_state(later, "password")["start"], fl.expand_state(later, "password")["expand_found"]), (["Undo"], True))  # control: one screen with both
+
+    def test_the_screen_after_the_tap_is_checked_for_the_keyboard(self):
+        phone = FakePhone([node("More keys", bounds=(0, 0, 100, 100))])
+        screens = [[node("More keys", bounds=(0, 0, 100, 100))], []]
+        phone.nodes = lambda windows=False: screens.pop(0) if len(screens) > 1 else screens[0]
+        self.assertFalse(fl.expand_state(phone, "password")["after_up"])
+        self.assertTrue(fl.expand_state(FakePhone([node("More keys")]), "password")["after_up"])  # control
 
     def test_no_expand_key_is_reported_and_nothing_is_tapped(self):
         phone = FakePhone([])
@@ -160,6 +188,14 @@ class StepsOnThePhone(unittest.TestCase):
         phone = FakePhone([node("Copy", bounds=(900, 1100, 1000, 1200))])
         self.assertEqual(fl.copy_from_password_field(phone, CANARY), (True, CANARY, True, None, ["Copy"]))
         self.assertEqual([e for e in phone.events if e[0] in ("field", "type", "tap")], [("field", "password", {}), ("type", CANARY), ("tap", 950, 1150)])
+
+    def test_the_chip_and_the_strip_are_read_from_one_screen(self):  # two dumps could show two moments, a chip and a strip that never were together
+        chip = dict(node(text=SECURE_SUGGEST, cls="TextView"), id="clipboard_suggestion_text")
+        phone = FakePhone()
+        screens = [[chip, node("More keys")], [], []]
+        phone.nodes = lambda windows=False: screens.pop(0)
+        self.assertEqual(fl.keyboard_view(phone), (SECURE_SUGGEST, [SECURE_SUGGEST, "More keys"]))
+        self.assertEqual(fl.keyboard_view(FakePhone([node("More keys")])), (None, ["More keys"]))  # control: no chip, strip as is
 
     def test_without_the_key_nothing_is_tapped_and_the_row_says_so(self):
         phone = FakePhone([])
@@ -173,14 +209,16 @@ SECURE_SUGGEST = dc.CANARIES["clip_secure_suggest"]
 
 class SuggestionPhone(FakePhone):
     """A phone for D6d. The keyboard offers the normal copy as a chip in every normal field of the control. After the password copy (a tap on the Copy key) it offers
-    the sensitive text as a chip in the normal fields whose number after the copy is in `leaks` (1 = the field that comes next, 2 = the one after, and so on)."""
+    the sensitive text as a chip in the normal fields whose number after the copy is in `leaks` (1 = the field that comes next, 2 = the one after, and so on). In the
+    fields whose number is in `down` the keyboard never comes up: the screen shows nothing of it."""
 
-    def __init__(self, leaks=()):
-        super().__init__([node("Copy", bounds=(900, 1100, 1000, 1200))])
-        self.leaks = set(leaks)
+    def __init__(self, leaks=(), down=()):
+        super().__init__([node("Copy", bounds=(900, 1100, 1000, 1200)), node("More keys", bounds=(0, 0, 50, 50))])
+        self.leaks, self.down = set(leaks), set(down)
         self.copied = False
         self.normal_fields_after_copy = 0
         self.fake_chip = None
+        self.up = True
 
     def tap(self, x, y):
         super().tap(x, y)
@@ -193,8 +231,8 @@ class SuggestionPhone(FakePhone):
             return
         if self.copied:
             self.normal_fields_after_copy += 1
-            leaking = self.normal_fields_after_copy in self.leaks
-            self.fake_chip = SECURE_SUGGEST if leaking else None
+            self.up = self.normal_fields_after_copy not in self.down
+            self.fake_chip = SECURE_SUGGEST if self.up and self.normal_fields_after_copy in self.leaks else None
         else:
             self.fake_chip = SUGGEST
 
@@ -203,6 +241,8 @@ class SuggestionPhone(FakePhone):
         return SECURE_SUGGEST, True
 
     def nodes(self, windows=False):
+        if not self.up:
+            return []
         chip = [dict(node(text=self.fake_chip, cls="TextView"), id="clipboard_suggestion_text")] if self.fake_chip else []
         return list(self.screen) + chip
 
@@ -223,8 +263,8 @@ class SecureSuggestionSteps(unittest.TestCase):
             p.stop()
         fl.time.sleep = self._sleep
 
-    def run_d6d(self, leaks):
-        return fl.secure_suggestion_check(SuggestionPhone(leaks))
+    def run_d6d(self, leaks, down=()):
+        return fl.secure_suggestion_check(SuggestionPhone(leaks, down))
 
     def test_a_chip_only_in_the_first_field_after_the_copy_fails(self):  # the field that read_system_clip_flag opens is the next one
         r = self.run_d6d(leaks=(1,))
@@ -236,6 +276,13 @@ class SecureSuggestionSteps(unittest.TestCase):
 
     def test_a_chip_in_both_fields_fails(self):
         self.assertEqual(self.run_d6d(leaks=(1, 2)).status, "FAIL")
+
+    def test_a_keyboard_that_never_comes_up_in_the_fields_after_the_copy_is_no_pass(self):  # an empty reading proves nothing when the keyboard was not on the screen
+        for down in ((1, 2), (1,), (2,)):
+            r = self.run_d6d(leaks=(), down=down)
+            self.assertEqual(r.status, "FAIL", (down, r.summary))
+            self.assertIn("strip was not on the screen in the %s field" % ("next" if 1 in down else "later"), r.summary + " ".join(r.details))
+            self.assertEqual(r.summary.count("strip was not on the screen"), len(down), down)
 
     def test_no_chip_in_either_field_passes_with_the_normal_copy_as_control(self):
         r = self.run_d6d(leaks=())
@@ -254,7 +301,7 @@ class SecureSuggestionSteps(unittest.TestCase):
 
 class SecureSuggestionProblems(unittest.TestCase):
     def args(self, **change):
-        a = dict(control_chip=SUGGEST, copied=SECURE_SUGGEST, sensitive=True, chip_next=None, strip_next=["Clipboard"], chip_after=None, strip_after=["Clipboard"],
+        a = dict(control_chip=SUGGEST, copied=SECURE_SUGGEST, sensitive=True, chip_next=None, strip_next=["More keys"], chip_after=None, strip_after=["More keys"],
                  canary=SECURE_SUGGEST, control_canary=SUGGEST)
         a.update(change)
         return a
@@ -268,15 +315,178 @@ class SecureSuggestionProblems(unittest.TestCase):
             p = dc.secure_suggestion_problems(**self.args(**change))
             self.assertEqual(len(p), 1, change)
             self.assertIn("offered as a clipboard suggestion in the %s field" % ("next" if "chip_next" in change else "later"), p[0])
-        for change in (dict(strip_next=[SECURE_SUGGEST]), dict(strip_next=[stars]), dict(strip_after=[SECURE_SUGGEST]), dict(strip_after=[stars])):
+        for change in (dict(strip_next=[SECURE_SUGGEST, "More keys"]), dict(strip_next=[stars, "More keys"]), dict(strip_after=[SECURE_SUGGEST, "More keys"]), dict(strip_after=[stars, "More keys"])):
             p = dc.secure_suggestion_problems(**self.args(**change))
             self.assertEqual(len(p), 1, change)
             self.assertIn("is on the strip of the %s field" % ("next" if "strip_next" in change else "later"), p[0])
+
+    def test_the_keyboard_strip_has_to_be_on_the_screen_in_each_field(self):
+        for change, where in ((dict(strip_next=[]), "next"), (dict(strip_after=["Clipboard"]), "later"), (dict(strip_next=["Clipboard"], strip_after=[]), "next")):
+            p = dc.secure_suggestion_problems(**self.args(**change))
+            self.assertIn("the keyboard's strip was not on the screen in the %s field" % where, " ".join(p), change)
+        p = dc.secure_suggestion_problems(**self.args(strip_next=[], strip_after=[]))
+        self.assertEqual(len(p), 2)
 
     def test_the_selftest_plants_each_failure(self):
         rows = selftest.secure_suggestion_checks()
         self.assertEqual(rows[0].status, "PASS", rows[0].summary)
         self.assertNotIn("=False", rows[0].summary)
+
+
+class PasswordFieldKeysPhone(FakePhone):
+    """A phone for D6c: the plain number field has a paste key, the number password field has the three keys once the setting is on. With `hide_strip_when_off`
+    the keyboard never comes up in the number password field with the setting off."""
+
+    def __init__(self, hide_strip_when_off=False):
+        super().__init__()
+        self.hide, self.secure_on, self.focus = hide_strip_when_off, False, "normal"
+
+    def field(self, focus="normal", **extras):
+        super().field(focus, **extras)
+        self.focus = focus
+
+    def nodes(self, windows=False):
+        if self.focus == "numberpassword" and not self.secure_on and self.hide:
+            return []
+        keys = []
+        if self.focus == "number" or (self.focus == "numberpassword" and self.secure_on):
+            keys = ["Paste"] + (["Select all", "Clear all text"] if self.focus == "numberpassword" else [])
+        return [node("More keys")] + [node(k) for k in keys]
+
+    def find(self, text, windows=False, exact=False):
+        return node("Close clipboard history") if text == "Close clipboard history" else None
+
+    def clipboard_entries(self):
+        return ["x " + dc.CANARIES["clip_normal"]]
+
+    def close_clipboard(self):
+        pass
+
+
+class SecureClipboardSteps(unittest.TestCase):
+    """D6c on a fake phone: a missing paste key of the number password field with the setting off counts only when the keyboard was on the screen there."""
+
+    def setUp(self):
+        self._sleep = fl.time.sleep
+        fl.time.sleep = lambda s: None
+        self.phone = None
+        row = dict(start=[], expand_found=True, after=[], after_up=True)
+        fakes = dict(set_clipboard_secure_fields=lambda run: setattr(self.phone, "secure_on", not self.phone.secure_on), set_pinned_copy_key=lambda *a, **k: None,
+                     expand_state=lambda run, focus, setting="", normalize=True: dict(row, after=["Clipboard"]) if focus == "normal" else dict(row, setting=setting, focus=focus),
+                     copy_from_password_field=lambda run, text: (True, text, True, None, ["More keys"]))
+        self._patches = [mock.patch.object(fl, n, f) for n, f in fakes.items()]
+        for p in self._patches:
+            p.start()
+
+    def tearDown(self):
+        for p in self._patches:
+            p.stop()
+        fl.time.sleep = self._sleep
+
+    def run_d6c(self, hide):
+        self.phone = PasswordFieldKeysPhone(hide)
+        return fl.secure_clipboard_check(self.phone)
+
+    def test_a_number_password_field_without_the_keyboard_is_no_pass(self):
+        r = self.run_d6c(hide=True)
+        self.assertEqual(r.status, "FAIL", r.summary)
+        self.assertIn("keyboard's strip was not on the screen in the number password field with the setting off", r.summary + " ".join(r.details))
+
+    def test_the_same_steps_with_the_keyboard_up_pass(self):  # positive control
+        r = self.run_d6c(hide=False)
+        self.assertEqual(r.status, "PASS", r.summary)
+
+
+class A11yPhone(FakePhone):
+    """A phone for D7: the strip is on the screen only when `up`."""
+
+    def __init__(self, up=True):
+        super().__init__()
+        self.up = up
+
+    def nodes(self, windows=False):
+        return [node("More keys")] if self.up else []
+
+
+class WarningSteps(unittest.TestCase):
+    """D7 and D7o with the helper's log and the keyboard's screen replaced: a missing warning proves something only when the keyboard was up in the field."""
+
+    NEEDLE = "A11Y"
+    STRINGS = {"privacy_a11y_warning": "A11Y: can read", "privacy_overlay_warning": "Overlay warning text of over thirty characters", "privacy_status_a11y_some": "Services: %s",
+               "privacy_status_a11y_none": "No services"}
+
+    def setUp(self):
+        self._sleep = fl.time.sleep
+        fl.time.sleep = lambda s: None
+        self.toasts = []
+        self.log_calls = []
+        self.status = iter(())
+        fakes = dict(strings_value=lambda root, name: self.STRINGS[name], privacy_status_texts=lambda run, needles: next(self.status), helper_mark=lambda run: 0,
+                     wait_service_connected=lambda run, mark: None, toasts_since=lambda run, mark, needle: self.toasts.pop(0), helper_log=lambda run: "",
+                     lines_since=self.lines_since, overlay_warning_checks=lambda run, needle: [])
+        self._patches = [mock.patch.object(fl, n, f) for n, f in fakes.items()]
+        for p in self._patches:
+            p.start()
+        self.phone = None
+        self.typed = True
+
+    def tearDown(self):
+        for p in self._patches:
+            p.stop()
+        fl.time.sleep = self._sleep
+
+    def lines_since(self, lines, mark):
+        self.log_calls.append(mark)
+        return []
+
+    def d7(self, up):
+        self.toasts = [["toast text=A11Y warning"], []]  # the first start warns (control), the second does not
+        self.status = iter([["No services"], ["Services: helper"]])
+        self.phone = A11yPhone(up)
+        phone = self.phone
+        phone.root = "/nowhere"
+        return next(r for r in fl.a11y_and_overlay(phone) if r.ident == "D7")
+
+    def test_no_repeat_of_the_warning_counts_only_with_the_keyboard_on_the_screen(self):
+        r = self.d7(up=False)
+        self.assertEqual(r.status, "FAIL", r.summary)
+        self.assertIn("keyboard's strip was not on the screen in the second field", r.summary + " ".join(r.details))
+        self.assertEqual(self.d7(up=True).status, "PASS")  # positive control
+
+    def test_a_repeat_of_the_warning_still_fails(self):
+        self.toasts = [["toast text=A11Y warning"], ["toast text=A11Y warning"]]
+        self.status = iter([["No services"], ["Services: helper"]])
+        phone = A11yPhone(True)
+        phone.root = "/nowhere"
+        r = next(r for r in fl.a11y_and_overlay(phone) if r.ident == "D7")
+        self.assertEqual(r.status, "FAIL")
+        self.assertIn("the warning repeated", r.summary)
+
+    def overlay(self, toasts, typed):
+        self.toasts = list(toasts)
+        calls = []
+
+        def lines(lines_, mark):
+            calls.append(mark)
+            if len(calls) == 1:
+                return ["a11y type=16 class=android.widget.EditText text=x"] if typed else []
+            return ["overlay added"]
+        with mock.patch.object(fl, "lines_since", lines), mock.patch.object(fl, "add_untrusted_overlay", lambda run: 1), mock.patch.object(fl, "overlay_warning_checks", self._real_overlay):
+            phone = A11yPhone(True)
+            return fl.overlay_warning_checks(phone, "overlay needle")
+
+    _real_overlay = staticmethod(fl.overlay_warning_checks)
+
+    def test_a_tap_control_without_an_overlay_counts_only_when_the_taps_reached_the_keyboard(self):
+        out = self.overlay([[], ["toast text=overlay needle"]], typed=False)
+        self.assertEqual([(r.ident, r.status) for r in out], [("D7o", "GAP")])
+        self.assertIn("did not reach the keyboard", out[0].summary)
+        out = self.overlay([[], ["toast text=overlay needle"]], typed=True)  # positive control
+        self.assertEqual([(r.ident, r.status) for r in out], [("D7o", "PASS")])
+
+    def test_a_warning_without_an_overlay_or_none_with_it_still_fails(self):
+        self.assertEqual(self.overlay([["toast text=overlay needle"], ["toast text=overlay needle"]], typed=False)[0].status, "FAIL")
+        self.assertEqual(self.overlay([[], []], typed=False)[0].status, "FAIL")  # a real failure is not hidden by the missing control
 
 
 class PinnedKeysDialog(unittest.TestCase):

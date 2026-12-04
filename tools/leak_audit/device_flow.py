@@ -443,15 +443,10 @@ def a11y_and_overlay(run):
     run.field("normal")
     time.sleep(5)
     again = toasts_since(run, mark2, a11y_needle)
+    again_up = dc.strip_is_up(keyboard_strip_texts(run))  # the keyboard was on the screen in this field: no toast then means it did not warn
     status = privacy_status_texts(run, (none_line, some_prefix))
     status_some = [t for t in status if some_prefix in t]
-    problems = []
-    if not seen:
-        problems.append("no warning toast ('%s') when input started with an accessibility service that reads the screen on" % a11y_needle)
-    if again:
-        problems.append("the warning repeated on the second start of input in a normal field (control)")
-    if not status_some:
-        problems.append("the Privacy status line did not list the service")
+    problems = dc.a11y_warning_problems(a11y_needle, seen, again, again_up, status_some)
     out.append(verdict("D7", "Accessibility warning: a service that can read the screen triggers the toast once and the status line; no toast without the change", problems,
                        "toast: %s; no repeat on the second start; status: %r" % (seen[0].split("text=")[-1][:90] if seen else None, status_some[0][:80] if status_some else None),
                        ["toast: %s" % [l[-130:] for l in seen[:1]], "status: %s" % status_some[:1]]))
@@ -515,6 +510,10 @@ def overlay_warning_checks(run, overlay_needle):
             problems.append("the helper's overlay window was not added (appop?)")
         if not seen2:
             problems.append("no overlay warning toast after a tap on the covered keyboard")
+        if not problems and not typed:  # the control taps (no overlay) typed nothing: "no toast" does not show that the keyboard was tapped, only that the pass is not proven
+            out.append(Result("D7o", "Overlay warning: a tap on a keyboard covered by another window shows the warning, a tap without an overlay does not", GAP,
+                              "the three control taps without an overlay did not reach the keyboard (no text change in the helper's field), so the absence of a warning proves nothing", []))
+            return out
         out.append(verdict("D7o", "Overlay warning: a tap on a keyboard covered by another window shows the warning, a tap without an overlay does not", problems,
                            "overlay over a keyboard corner (300x150 px, an untrusted window, start %d): toast %r; without the overlay: no toast" % (starts, seen2[0].split("text=")[-1][:70] if seen2 else None),
                            ["with overlay: %s" % [l[-120:] for l in seen2[:1]], "control (no overlay): %s" % none[:1]]))
@@ -662,16 +661,30 @@ def set_clipboard_secure_fields(run):
 PASSWORD_FOCUSES = ("password", "numberpassword", "visiblepassword", "webpassword")  # the four password variations of PrivacyPolicy (the helper has a field for each)
 
 
+def key_in(nodes, pkg, desc):
+    """The key (an ImageButton) of the keyboard window (package `pkg`), not of the helper, whose description is `desc`, in one dump of the screen, or None. The Paste chip
+    of a fresh copy is a TextView with the same description (2.0.4: also in a password field): it is no key of the strip, so it does not count."""
+    return next((n for n in nodes if n["pkg"].startswith(pkg) and n["class"] == "ImageButton" and n["desc"] == desc), None)
+
+
 def keyboard_key(run, desc):
-    """The key (an ImageButton) of the keyboard window, not of the helper, whose description is `desc`, or None. The Paste chip of a fresh copy is a TextView with the
-    same description (2.0.4: also in a password field): it is no key of the strip, so it does not count."""
-    return next((n for n in run.dev.nodes(True) if n["pkg"].startswith(run.pkg) and n["class"] == "ImageButton" and n["desc"] == desc), None)
+    return key_in(run.dev.nodes(True), run.pkg, desc)
+
+
+def toolbar_keys_in(nodes, pkg):
+    """The keys that only the toolbar has (TOOLBAR_ONLY_KEYS) in one dump of the screen."""
+    shown = {n["desc"] or n["text"] for n in nodes if n["pkg"].startswith(pkg)}
+    return [k for k in dc.TOOLBAR_ONLY_KEYS if k in shown]
 
 
 def toolbar_keys_shown(run):
     """The keys that only the toolbar has (TOOLBAR_ONLY_KEYS) that are on the screen now."""
-    shown = {n["desc"] or n["text"] for n in run.dev.nodes(True) if n["pkg"].startswith(run.pkg)}
-    return [k for k in dc.TOOLBAR_ONLY_KEYS if k in shown]
+    return toolbar_keys_in(run.dev.nodes(True), run.pkg)
+
+
+def strip_in(nodes, pkg):
+    """Every text or description of the keyboard window (not the helper's) in one dump of the screen."""
+    return [x["text"] or x["desc"] for x in nodes if x["pkg"].startswith(pkg) and (x["text"] or x["desc"])]
 
 
 def expand_state(run, focus, setting="", normalize=True):
@@ -681,12 +694,14 @@ def expand_state(run, focus, setting="", normalize=True):
     run.field("normal")
     run.toolbar_open()
     run.field(focus, normalize=normalize)
-    start = toolbar_keys_shown(run)
-    expand = keyboard_key(run, "More keys")
+    nodes = run.dev.nodes(True)  # one dump: the start keys and the expand key are of the same moment, and an expand key proves the keyboard is on the screen
+    start = toolbar_keys_in(nodes, run.pkg)
+    expand = key_in(nodes, run.pkg, "More keys")
     if expand:
         run.dev.tap(expand["cx"], expand["cy"])
         time.sleep(1.2)
-    return {"setting": setting, "focus": focus, "start": start, "expand_found": bool(expand), "after": toolbar_keys_shown(run)}
+    nodes = run.dev.nodes(True)
+    return {"setting": setting, "focus": focus, "start": start, "expand_found": bool(expand), "after": toolbar_keys_in(nodes, run.pkg), "after_up": bool(strip_in(nodes, run.pkg))}
 
 
 def set_pinned_copy_key(run, pinned):
@@ -724,13 +739,20 @@ def set_pinned_copy_key(run, pinned):
 
 def keyboard_strip_texts(run):
     """Every text or description of the keyboard window (not the helper's) on the screen now."""
-    return [x["text"] or x["desc"] for x in run.dev.nodes(True) if x["pkg"].startswith(run.pkg) and (x["text"] or x["desc"])]
+    return strip_in(run.dev.nodes(True), run.pkg)
+
+
+def keyboard_view(run):
+    """From one dump of the screen: the text of the clipboard suggestion on the strip (None when none is shown) and every text of the keyboard window."""
+    nodes = run.dev.nodes(True)
+    chip = next((x for x in nodes if x["id"] == "clipboard_suggestion_text"), None)
+    return (chip["text"] if chip else None), strip_in(nodes, run.pkg)
 
 
 def copy_from_password_field(run, text):
     """Types `text` in a password field and taps the Copy key on its strip (the key pinned by set_pinned_copy_key; with no selection it copies the whole field text).
     Returns (the key was there, the text of the system clip, its sensitive flag) read as another app reads them, then the clipboard suggestion chip and the keyboard
-    window texts of the field that read opened: the first field after the copy, still on the screen when the read is done."""
+    window texts (one dump) of the field that read opened: the first field after the copy, still on the screen when the read is done."""
     d = run.dev
     run.field("password")
     d.type_keys("en", text)
@@ -739,7 +761,8 @@ def copy_from_password_field(run, text):
         d.tap(copy["cx"], copy["cy"])
         time.sleep(1)
     copied, sensitive = run.read_system_clip_flag()
-    return bool(copy), copied, sensitive, suggestion_chip(run), keyboard_strip_texts(run)
+    chip, strip = keyboard_view(run)
+    return bool(copy), copied, sensitive, chip, strip
 
 
 def secure_clipboard_check(run):
@@ -751,16 +774,19 @@ def secure_clipboard_check(run):
     d = run.dev
 
     def keys_of(focus):
+        """The strip keys of the field in one dump, and whether the keyboard's strip was on the screen then."""
         run.field(focus)
-        return {k: bool(keyboard_key(run, k)) for k in dc.NUMBER_PASSWORD_KEYS}
+        nodes = d.nodes(True)
+        return {k: bool(key_in(nodes, run.pkg, k)) for k in dc.NUMBER_PASSWORD_KEYS}, dc.strip_is_up(strip_in(nodes, run.pkg))
 
-    control = keys_of("number")["Paste"]
-    off_has = keys_of("numberpassword")["Paste"]
+    control = keys_of("number")[0]["Paste"]
+    off_keys, off_up = keys_of("numberpassword")
+    off_has = off_keys["Paste"]
     control_toolbar = expand_state(run, "normal")
     toolbars = [expand_state(run, f, "off", normalize=False) for f in PASSWORD_FOCUSES]
     set_clipboard_secure_fields(run)
     try:
-        on_keys = keys_of("numberpassword")
+        on_keys = keys_of("numberpassword")[0]
         toolbars += [expand_state(run, f, "on", normalize=False) for f in PASSWORD_FOCUSES]
         try:
             set_pinned_copy_key(run, True)
@@ -773,7 +799,7 @@ def secure_clipboard_check(run):
         run.close_clipboard()
     finally:
         set_clipboard_secure_fields(run)
-    problems = dc.secure_clipboard_problems(control, off_has, on_keys, toolbars, control_toolbar, shown, copied, sensitive, history, CANARIES["clip_secure"], kept_control,
+    problems = dc.secure_clipboard_problems(control, off_has, off_up, on_keys, toolbars, control_toolbar, shown, copied, sensitive, history, CANARIES["clip_secure"], kept_control,
                                             never_kept=(CANARIES["clip_password"], CANARIES["clip_sensitive"]))
     return verdict("D6c", "Clipboard keys in password fields: off by default, on gives a number password field paste, select all and clear all; no password field shows the toolbar; a copy from a password field is flagged sensitive and never kept", problems,
                    "paste key: plain number field %s, number password off %s; on: %s; toolbar keys in %d password field starts (4 variations, setting off and on) and after their expand key: none, the plain field's expand key opens them (%s); the pinned-Copy copy is sensitive %s and not in the history %s" % (
@@ -796,8 +822,7 @@ def set_suggest_clipboard(run):
 
 def suggestion_chip(run):
     """The text of the clipboard suggestion on the strip of the field that has the focus, or None when none is shown."""
-    n = next((x for x in run.dev.nodes(True) if x["id"] == "clipboard_suggestion_text"), None)
-    return n["text"] if n else None
+    return keyboard_view(run)[0]
 
 
 def secure_suggestion_check(run):
@@ -818,8 +843,7 @@ def secure_suggestion_check(run):
         finally:
             set_pinned_copy_key(run, False)
         run.field("normal")
-        chip_after = suggestion_chip(run)
-        strip_after = keyboard_strip_texts(run)
+        chip_after, strip_after = keyboard_view(run)
     finally:
         set_clipboard_secure_fields(run)
         set_suggest_clipboard(run)

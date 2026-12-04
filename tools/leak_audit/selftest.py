@@ -307,8 +307,8 @@ def secure_clipboard_checks():
     import device_checks as dc
     c = dc.CANARIES["clip_secure"]
     on_keys = {k: True for k in dc.NUMBER_PASSWORD_KEYS}
-    closed = [dict(setting=s, focus=f, start=[], expand_found=True, after=[]) for s in ("off", "on") for f in ("password", "numberpassword", "visiblepassword", "webpassword")]
-    good = dict(control_has_paste=True, off_has_paste=False, on_keys=on_keys, toolbars=closed, control_toolbar=dict(start=[], expand_found=True, after=["Clipboard", "Undo"]),
+    closed = [dict(setting=s, focus=f, start=[], expand_found=True, after=[], after_up=True) for s in ("off", "on") for f in ("password", "numberpassword", "visiblepassword", "webpassword")]
+    good = dict(control_has_paste=True, off_has_paste=False, off_strip_up=True, on_keys=on_keys, toolbars=closed, control_toolbar=dict(start=[], expand_found=True, after=["Clipboard", "Undo"]),
                 pinned_copy_shown=True, copied=c, sensitive=True, history=["clip entry"], canary=c, kept_control=True)
 
     def toolbar(**change):
@@ -322,6 +322,9 @@ def secure_clipboard_checks():
         "the expand key of a web password field opens the toolbar": dict(good, toolbars=toolbar(after=["Clipboard", "Emoji"])),
         "toolbar in a password field with the setting off": dict(good, toolbars=[dict(closed[0], start=["Undo"])] + closed[1:]),
         "no password field looked at": dict(good, toolbars=[]),
+        "no keyboard strip in the number password field with the setting off": dict(good, off_strip_up=False),
+        "no keyboard strip (no expand key) when a web password field starts": dict(good, toolbars=toolbar(expand_found=False)),
+        "no keyboard on the screen after the tap on the expand key of a web password field": dict(good, toolbars=toolbar(after_up=False)),
         "the plain field's expand key opens nothing": dict(good, control_toolbar=dict(start=[], expand_found=True, after=[])),
         "no expand key in the plain field": dict(good, control_toolbar=dict(start=[], expand_found=False, after=["Clipboard"])),
         "no pinned Copy key on the strip": dict(good, pinned_copy_shown=False),
@@ -344,7 +347,7 @@ def secure_suggestion_checks():
     """D6d detects a password copy offered as a clipboard suggestion (as text or as stars) and a missing control or copy."""
     import device_checks as dc
     c, n = dc.CANARIES["clip_secure_suggest"], dc.CANARIES["clip_suggest"]
-    good = dict(control_chip=n, copied=c, sensitive=True, chip_next=None, strip_next=["Clipboard", "Paste"], chip_after=None, strip_after=["Clipboard", "Paste"], canary=c, control_canary=n)
+    good = dict(control_chip=n, copied=c, sensitive=True, chip_next=None, strip_next=["More keys", "Paste"], chip_after=None, strip_after=["More keys", "Paste"], canary=c, control_canary=n)
     planted = {
         "password copy offered as a chip in the next field": dict(good, chip_next="*" * len(c)),
         "password copy offered as text in the next field": dict(good, chip_next=c),
@@ -354,6 +357,8 @@ def secure_suggestion_checks():
         "password copy offered as text in the later field": dict(good, chip_after=c),
         "stars on the strip of the later field": dict(good, strip_after=["*" * len(c)]),
         "the copy itself on the strip of the later field": dict(good, strip_after=[c]),
+        "no keyboard strip in the next field": dict(good, strip_next=["Paste"]),
+        "no keyboard strip in the later field": dict(good, strip_after=[]),
         "no control chip": dict(good, control_chip=None),
         "control chip of another clip": dict(good, control_chip="other"),
         "copy not on the clipboard": dict(good, copied="other"),
@@ -362,7 +367,7 @@ def secure_suggestion_checks():
     control_ok = not dc.secure_suggestion_problems(**good)
     failed = {name: bool(dc.secure_suggestion_problems(**args)) for name, args in planted.items()}
     ok = control_ok and all(failed.values())
-    return [Result("T-D6d", "D6d passes on the clean data and fails on a password copy offered as a chip, as text or stars on the strip, a missing control and a missing or unflagged copy",
+    return [Result("T-D6d", "D6d passes on the clean data and fails on a password copy offered as a chip, as text or stars on the strip, a keyboard that was not on the screen in a field, a missing control and a missing or unflagged copy",
                    PASS if ok else FAIL, "control: %s; failed: %s" % ("clean" if control_ok else "problems", ", ".join("%s=%s" % kv for kv in failed.items())))]
 
 
