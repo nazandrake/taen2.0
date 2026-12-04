@@ -11,13 +11,17 @@ NEEDS_USB = "needs USB: switches Wi-Fi off"  # summary of a network check that w
 ACCEPTED_GAPS = (
     ("V0", "no model directory"),  # the voice checks on a machine without the voice model
     ("D3r", "not run: the release build is not debuggable"),  # run-as cannot read a non-debuggable app's data; the audit twin's D3 and D13b cover the same code
-    ("D1", NEEDS_USB), ("T-D1", NEEDS_USB), ("D1r", NEEDS_USB),  # network over adb on Wi-Fi: only with the static proof on the same APK (network_gap_line)
+    ("D1", NEEDS_USB), ("T-D1", NEEDS_USB), ("D1r", NEEDS_USB),  # network over adb on Wi-Fi: only with the static proof on the same APK (Store.network_proof)
 )
+NETWORK_IDS = ("D1", "T-D1", "D1r")  # the rows above that need that proof; gap_accepted takes the proof's verdict from Store.network_proof, the one owner
 ACCEPTED_GAPS_TEXT = "V0 without the voice model, D3r, D1/T-D1/D1r over Wi-Fi with the static proof"
 
 
-def gap_accepted(ident, summary):
-    return any(ident == i and summary.startswith(s) for i, s in ACCEPTED_GAPS)
+def gap_accepted(ident, summary, network_proof=False):
+    """Whether this device GAP is an accepted one. A network row (NETWORK_IDS) is accepted only when network_proof is True (Store.network_proof)."""
+    if not any(ident == i and summary.startswith(s) for i, s in ACCEPTED_GAPS):
+        return False
+    return network_proof if ident in NETWORK_IDS else True
 
 
 class Result:
@@ -60,31 +64,42 @@ class Store:
         self.report()
 
     def release_may_pass(self):
-        """None when the network checks ran (no GAP over Wi-Fi); else whether the static proof holds (see network_gap_line)."""
+        """None when no network check is a GAP over Wi-Fi; else whether the static proof holds (see network_proof)."""
         line = self.network_gap_line()
         return None if line is None else "may pass" in line and "may NOT pass" not in line
 
-    def network_gap_line(self):
-        """One line for the report when the network checks were GAPs over adb on Wi-Fi: a release may pass with them only when the static checks
-        S1 (no INTERNET permission), S3 and S8 (no network code) PASS on the same APK (same sha256) as the device session's release APK. None when they ran."""
-        device = self.data.get("device", {})
-        gaps = {r["id"] for r in device.get("results", []) if r["status"] == GAP and r["summary"] == NEEDS_USB}
-        if "D1" not in gaps:
-            return None
-        ids = "D1, T-D1, D1r"
+    def network_gap_ids(self):
+        """The ids of D1, T-D1 and D1r that are a Wi-Fi GAP (needs USB) in the device section, in NETWORK_IDS order."""
+        gaps = {r["id"] for r in self.data.get("device", {}).get("results", []) if r["status"] == GAP and r["summary"] == NEEDS_USB}
+        return [i for i in NETWORK_IDS if i in gaps]
+
+    def network_proof(self):
+        """(met, why, sha): a Wi-Fi GAP of D1, T-D1 or D1r is acceptable only when the static checks S1 (no INTERNET permission), S3 and S8 (no network code)
+        PASS on the same APK (same sha256) as the device session's release APK. The one owner of that decision (network_gap_line and gap_gate_line use it)."""
         static = self.data.get("static", {})
         status = {r["id"]: r["status"] for r in static.get("results", [])}
         sha = static.get("meta", {}).get("sha256")
-        same = bool(sha) and sha == device.get("meta", {}).get("release apk sha256")
-        if all(status.get(i) == PASS for i in ("S1", "S3", "S8")) and same:
+        same = bool(sha) and sha == self.data.get("device", {}).get("meta", {}).get("release apk sha256")
+        why = ["%s %s" % (i, status.get(i, "missing")) for i in ("S1", "S3", "S8")] + ([] if same else ["static run not on the same APK as the device session"])
+        return all(status.get(i) == PASS for i in ("S1", "S3", "S8")) and same, why, sha
+
+    def network_gap_line(self):
+        """One line for the report when any of D1, T-D1, D1r is a GAP over adb on Wi-Fi (the ids that are), else None: a release may pass with them only
+        with the proof of network_proof."""
+        gaps = self.network_gap_ids()
+        if not gaps:
+            return None
+        ids = ", ".join(gaps)
+        met, why, sha = self.network_proof()
+        if met:
             return ("Network (%s) is GAP over Wi-Fi (%s): static S1, S3 and S8 PASS on the same APK (sha256 %s): "
                     "no INTERNET permission and no network code, so a release may pass with these GAPs." % (ids, "needs USB", sha))
-        why = ["%s %s" % (i, status.get(i, "missing")) for i in ("S1", "S3", "S8")] + ([] if same else ["static run not on the same APK as the device session"])
         return "Network (%s) is GAP over Wi-Fi (needs USB) and the static proof is NOT met (%s): a release may NOT pass with these GAPs." % (ids, "; ".join(why))
 
     def gap_gate_line(self):
         """One line when the device section has a GAP that is not an accepted one (ACCEPTED_GAPS): then a release may not pass. None otherwise."""
-        ids = [r["id"] for r in self.data.get("device", {}).get("results", []) if r["status"] == GAP and not gap_accepted(r["id"], r["summary"])]
+        proof = self.network_proof()[0]
+        ids = [r["id"] for r in self.data.get("device", {}).get("results", []) if r["status"] == GAP and not gap_accepted(r["id"], r["summary"], proof)]
         if not ids:
             return None
         return "Device check(s) %s are GAP and not among the accepted GAPs (%s): a release may NOT pass." % (", ".join(ids), ACCEPTED_GAPS_TEXT)

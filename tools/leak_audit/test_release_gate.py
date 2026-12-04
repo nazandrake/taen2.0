@@ -78,7 +78,8 @@ class AcceptedGaps(unittest.TestCase):
         self.assertEqual(model.ACCEPTED_GAPS, (("V0", "no model directory"), ("D3r", "not run: the release build is not debuggable"),
                                                ("D1", NEEDS_USB), ("T-D1", NEEDS_USB), ("D1r", NEEDS_USB)))
         for r in ACCEPTED[:5]:
-            self.assertTrue(model.gap_accepted(r.ident, r.summary), r.ident)
+            self.assertTrue(model.gap_accepted(r.ident, r.summary, network_proof=True), r.ident)
+        self.assertEqual([r.ident for r in ACCEPTED[:5] if not model.gap_accepted(r.ident, r.summary)], ["D1", "T-D1", "D1r"])  # a network row needs the proof
         self.assertFalse(model.gap_accepted("D6e", "no model directory"))  # an accepted reason under another id
 
     def test_the_gate_line_is_in_the_report_and_a_later_static_run_reads_it_too(self):
@@ -90,6 +91,89 @@ class AcceptedGaps(unittest.TestCase):
         with mock.patch("static_run.run_all", return_value=[Result(i, "t", PASS, "x") for i in ("S1", "S3", "S8")]), \
                 mock.patch("static_run.sha256", return_value="abc"), mock.patch("os.path.exists", return_value=True), mock.patch("builtins.print"):
             self.assertEqual(load_main().main(["static", "--apk", "/x/release.apk", "--out", out, "--no-deps"]), 1)
+
+
+NETWORK = ("D1", "T-D1", "D1r")
+PROOF_IDS = ("S1", "S3", "S8")
+
+
+def combinations():
+    """Every non-empty set of the network rows that are a Wi-Fi GAP (the others ran and PASS)."""
+    return [[i for n, i in enumerate(NETWORK) if mask >> n & 1] for mask in range(1, 8)]
+
+
+class NetworkGapNeedsTheStaticProof(unittest.TestCase):
+    """D1, T-D1 and D1r are accepted GAPs over Wi-Fi only with static S1, S3 and S8 PASS on the same APK (sha256) as the device session (Store.network_proof)."""
+
+    def run_case(self, gaps, static=None, static_sha="abc"):
+        out = tempfile.mkdtemp()
+        if static is not None:
+            Store(out).put("static", [Result(i, "t", st, "x") for i, st in static], {"sha256": static_sha} if static_sha else {})
+        rows = [Result(i, "t", GAP, NEEDS_USB) if i in gaps else Result(i, "t", PASS, "ok") for i in NETWORK] + [Result("D6e", "t", PASS, "ok")]
+        status, lines = device(rows, out)
+        return status, " ".join(lines), Store(out)
+
+    def test_with_the_proof_on_the_same_apk_every_combination_exits_0(self):
+        for gaps in combinations():
+            status, text, store = self.run_case(gaps, [(i, PASS) for i in PROOF_IDS])
+            self.assertEqual(status, 0, (gaps, text))
+            self.assertNotIn("may NOT pass", text, gaps)
+            self.assertIsNone(store.gap_gate_line(), gaps)
+            self.assertTrue(store.network_gap_line().startswith("Network (%s) is GAP over Wi-Fi" % ", ".join(gaps)), gaps)  # positive control: read, and names only the GAP ids
+            self.assertTrue(store.network_gap_line().endswith("so a release may pass with these GAPs."), gaps)
+            self.assertIs(store.release_may_pass(), True, gaps)
+
+    def test_without_the_proof_every_combination_exits_1_with_the_line(self):
+        cases = {"no static run": (None, "abc"), "S1 missing": ([("S3", PASS), ("S8", PASS)], "abc"), "S3 missing": ([("S1", PASS), ("S8", PASS)], "abc"),
+                 "S8 missing": ([("S1", PASS), ("S3", PASS)], "abc"), "S1 FAIL": ([("S1", FAIL), ("S3", PASS), ("S8", PASS)], "abc"),
+                 "S3 FAIL": ([("S1", PASS), ("S3", FAIL), ("S8", PASS)], "abc"), "S8 FAIL": ([("S1", PASS), ("S3", PASS), ("S8", FAIL)], "abc"),
+                 "S8 GAP": ([("S1", PASS), ("S3", PASS), ("S8", GAP)], "abc"), "another sha": ([(i, PASS) for i in PROOF_IDS], "other"),
+                 "no sha": ([(i, PASS) for i in PROOF_IDS], None)}
+        for gaps in combinations():
+            for name, (static, sha) in cases.items():
+                status, text, store = self.run_case(gaps, static, sha)
+                self.assertEqual(status, 1, (gaps, name))
+                self.assertIn("the release may NOT pass: Network (%s) is GAP over Wi-Fi (needs USB) and the static proof is NOT met" % ", ".join(gaps), text, (gaps, name))
+                self.assertIs(store.release_may_pass(), False, (gaps, name))
+                self.assertEqual(store.gap_gate_line().split(" are GAP")[0], "Device check(s) " + ", ".join(gaps), (gaps, name))  # the rows are not accepted either
+
+    def test_no_network_gap_means_no_line(self):
+        status, text, store = self.run_case([], [(i, PASS) for i in PROOF_IDS])  # nothing to prove, even beside a proof
+        self.assertEqual(status, 0, text)
+        self.assertIsNone(store.network_gap_line())
+        self.assertIsNone(store.release_may_pass())
+        status, text, store = self.run_case([], None)
+        self.assertEqual(status, 0, text)
+
+    def test_a_network_row_with_another_reason_is_not_a_wifi_gap(self):
+        out = tempfile.mkdtemp()
+        Store(out).put("static", [Result(i, "t", PASS, "x") for i in PROOF_IDS], {"sha256": "abc"})
+        rows = [Result("D1", "t", PASS, "ok"), Result("T-D1", "t", GAP, "could not run: x"), Result("D1r", "t", GAP, "not proven (1): x")]
+        status, lines = device(rows, out)
+        self.assertEqual(status, 1, lines)  # the proof is met, so only the reason keeps them out
+        self.assertIsNone(Store(out).network_gap_line())
+        self.assertIn("Device check(s) T-D1, D1r are GAP", " ".join(lines))
+
+    def test_neither_run_having_a_hash_is_not_the_same_apk(self):
+        out = tempfile.mkdtemp()
+        store = Store(out)
+        store.put("static", [Result(i, "t", PASS, "x") for i in PROOF_IDS], {})
+        store.put("device", [Result("D1", "t", GAP, NEEDS_USB)], {})
+        self.assertIs(store.release_may_pass(), False)
+        self.assertIn("static run not on the same APK", store.network_gap_line())
+
+    def test_a_failed_network_row_is_not_a_wifi_gap(self):
+        store = Store(tempfile.mkdtemp())
+        store.put("device", [Result("D1", "t", FAIL, NEEDS_USB), Result("T-D1", "t", PASS, NEEDS_USB), Result("D1r", "t", GAP, NEEDS_USB)], {})
+        self.assertEqual(store.network_gap_ids(), ["D1r"])  # positive control: a GAP with the reason is read
+
+    def test_gap_accepted_for_a_network_row_follows_the_proof_and_other_rows_do_not(self):
+        for ident in NETWORK:
+            self.assertFalse(model.gap_accepted(ident, NEEDS_USB), ident)
+            self.assertTrue(model.gap_accepted(ident, NEEDS_USB, network_proof=True), ident)
+            self.assertFalse(model.gap_accepted(ident, "other reason", network_proof=True), ident)
+        self.assertTrue(model.gap_accepted("D3r", "not run: the release build is not debuggable"))  # positive control: a non-network row needs no proof
+        self.assertFalse(model.gap_accepted("D6e", NEEDS_USB, network_proof=True))
 
 
 class EvidenceClasses(unittest.TestCase):

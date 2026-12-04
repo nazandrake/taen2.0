@@ -451,7 +451,9 @@ def order_checks():
     control = dc.bound_verdict("T", "t", [], [], "ok").status == PASS
     gate = {"a privacy row GAP blocks": not model.gap_accepted("D6e", "not proven (1): field of x: no proof"),
             "an accepted id with another reason blocks": not model.gap_accepted("V0", "no sample directory"),
-            "the accepted voice GAP passes": model.gap_accepted("V0", "no model directory (set TAEN_VOICE_MODEL_DIR)")}
+            "the accepted voice GAP passes": model.gap_accepted("V0", "no model directory (set TAEN_VOICE_MODEL_DIR)"),
+            "a network GAP without the static proof blocks": not model.gap_accepted("T-D1", model.NEEDS_USB),
+            "a network GAP with the static proof passes": model.gap_accepted("T-D1", model.NEEDS_USB, network_proof=True)}
     ok = control and all(right.values()) and all(gate.values())
     return [Result("T-order", "A check with a binding proof FAILs on leak evidence even with a proof missing, is a GAP for a missing proof otherwise, and only the accepted GAPs pass the release gate",
                    PASS if ok else FAIL, "control: %s; order: %s; gate: %s" % ("PASS" if control else "NOT PASS", ", ".join("%s=%s" % kv for kv in right.items()),
