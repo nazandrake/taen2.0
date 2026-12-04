@@ -19,6 +19,7 @@ import helium314.keyboard.keyboard.KeyboardId;
 import helium314.keyboard.keyboard.internal.keyboard_parser.LocaleKeyboardInfos;
 import helium314.keyboard.keyboard.internal.keyboard_parser.floris.KeyCode;
 import helium314.keyboard.latin.R;
+import helium314.keyboard.latin.settings.KeyboardScaleLimits;
 import helium314.keyboard.latin.settings.Settings;
 import helium314.keyboard.latin.settings.SettingsValues;
 import helium314.keyboard.latin.utils.ResourceUtils;
@@ -240,10 +241,16 @@ public class KeyboardParams {
             mDefaultAbsoluteKeyWidth = (int) (mDefaultKeyWidth * mBaseWidth);
             mAbsolutePopupKeyWidth = (int) (alphaSymbolKeyWidth * mBaseWidth);
 
+            // The horizontal gap is limited per key (Key), as keys differ in width. The rows are laid out from the vertical gap
+            // (mBaseHeight), so it is limited here: height, bottom padding and bottom row scale decide how thin the rows get, and
+            // KeyboardScaleLimits keeps the keys at least 1.5 times as high as their gap
             mRelativeHorizontalGap = keyboardAttr.getFraction(
                     R.styleable.Keyboard_horizontalGap, 1, 1, 0) * sv.mKeyGapScale;
             mRelativeVerticalGap = keyboardAttr.getFraction(
                     R.styleable.Keyboard_verticalGap, 1, 1, 0) * sv.mKeyGapScale;
+            if (height > 0)
+                mRelativeVerticalGap = Math.min(mRelativeVerticalGap,
+                        KeyboardScaleLimits.maxVerticalGap(height - mTopPadding - mBottomPadding, sv.mBottomRowScale) / (float) height);
             mHorizontalGap = (int) (mRelativeHorizontalGap * width);
             mVerticalGap = (int) (mRelativeVerticalGap * height);
 
