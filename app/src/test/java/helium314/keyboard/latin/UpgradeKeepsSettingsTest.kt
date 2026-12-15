@@ -11,6 +11,7 @@ import helium314.keyboard.latin.privacy.Privacy
 import helium314.keyboard.latin.settings.Settings
 import helium314.keyboard.latin.settings.createPrefKeyForBooleanSettings
 import helium314.keyboard.latin.utils.DeviceProtectedUtils
+import helium314.keyboard.latin.utils.SubtypeSettings
 import helium314.keyboard.latin.utils.defaultClipboardToolbarPref
 import helium314.keyboard.latin.utils.defaultPinnedToolbarPref
 import helium314.keyboard.latin.utils.defaultToolbarPref
@@ -50,6 +51,9 @@ class UpgradeKeepsSettingsTest {
             Settings.init(ime)
             block(ime)
         } finally {
+            // the enabled and selected languages the test stored are static state shared with the other tests of the JVM
+            ime.prefs().edit().clear().commit()
+            SubtypeSettings.reloadEnabledSubtypes(ime)
             Privacy.unlock(ime)
             Privacy.forgetCachedState()
             ShadowInputMethodService.reset()
