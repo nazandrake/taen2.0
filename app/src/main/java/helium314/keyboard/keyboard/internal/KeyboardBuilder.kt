@@ -251,13 +251,19 @@ open class KeyboardBuilder<KP : KeyboardParams>(protected val mContext: Context,
         // (though in the end we could just not touch it at all, final used value is the same as the one before resetting)
         mCurrentY = 0
         startKeyboard()
+        var lastRow = emptyList<Key>()
         for (row in keysInRows) {
             startRow()
+            val keys = ArrayList<Key>(row.size)
             for (keyParams in row) {
-                endKey(keyParams.createKey())
+                val key = keyParams.createKey()
+                keys.add(key)
+                endKey(key)
             }
+            lastRow = keys
             endRow()
         }
+        for (key in lastRow) if (!key.isSpacer) key.markAsBottomRow(mParams)
         endKeyboard()
     }
 

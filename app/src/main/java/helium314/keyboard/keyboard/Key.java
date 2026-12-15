@@ -323,9 +323,14 @@ public class Key implements Comparable<Key> {
         }
         // Horizontal gap is divided equally to both sides of the key.
         mX = Math.round(keyParams.xPos + horizontalGapFloat / 2);
-        mY = Math.round(keyParams.yPos);
-        mHitBox.set(Math.round(keyParams.xPos), Math.round(keyParams.yPos), Math.round(keyParams.xPos + keyParams.mAbsoluteWidth) + 1,
-                Math.round(keyParams.yPos + keyParams.mAbsoluteHeight));
+        // The key is drawn at the top of its row, with the vertical gap below it. The touch area is moved up by half that gap, so that the key is in the
+        // middle of the area that answers touches and the gap is split in the middle between the two keys next to it, as a gap at the side is.
+        // (The top and the bottom row get their outer edge back from KeyboardBuilder: markAsTopEdge, markAsBottomRow.)
+        final int cellTop = Math.round(keyParams.yPos);
+        final int cellBottom = Math.round(keyParams.yPos + keyParams.mAbsoluteHeight);
+        final int halfGap = (cellBottom - cellTop - mHeight) / 2;
+        mY = cellTop;
+        mHitBox.set(Math.round(keyParams.xPos), cellTop - halfGap, Math.round(keyParams.xPos + keyParams.mAbsoluteWidth) + 1, cellBottom - halfGap);
         mHashCode = computeHashCode(this);
     }
 
@@ -505,6 +510,11 @@ public class Key implements Comparable<Key> {
 
     public void markAsTopEdge(final KeyboardParams params) {
         mHitBox.top = params.mTopPadding;
+    }
+
+    /** The keys of the last row keep the whole gap below them as their touch area, down to the end of the rows (the gap lies in the bottom padding). */
+    public void markAsBottomRow(final KeyboardParams params) {
+        mHitBox.bottom = Math.max(mHitBox.bottom, params.mOccupiedHeight - params.mBottomPadding + params.mVerticalGap);
     }
 
     public void markAsBottomEdge(final KeyboardParams params) {
