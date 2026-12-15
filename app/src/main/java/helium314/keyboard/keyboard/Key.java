@@ -323,14 +323,11 @@ public class Key implements Comparable<Key> {
         }
         // Horizontal gap is divided equally to both sides of the key.
         mX = Math.round(keyParams.xPos + horizontalGapFloat / 2);
-        // The key is drawn at the top of its row, with the vertical gap below it. The touch area is moved up by half that gap, so that the key is in the
-        // middle of the area that answers touches and the gap is split in the middle between the two keys next to it, as a gap at the side is.
-        // (The top and the bottom row get their outer edge back from KeyboardBuilder: markAsTopEdge, markAsBottomRow.)
-        final int cellTop = Math.round(keyParams.yPos);
-        final int cellBottom = Math.round(keyParams.yPos + keyParams.mAbsoluteHeight);
-        final int halfGap = (cellBottom - cellTop - mHeight) / 2;
-        mY = cellTop;
-        mHitBox.set(Math.round(keyParams.xPos), cellTop - halfGap, Math.round(keyParams.xPos + keyParams.mAbsoluteWidth) + 1, cellBottom - halfGap);
+        // The key is drawn at the top of its row, with the vertical gap below it. The touch area starts as the whole row, gap included;
+        // KeyboardBuilder then moves the border to the next row to the middle of the gap (setTouchBorderBelow, setTouchBorderAbove), once for each pair of rows.
+        mY = Math.round(keyParams.yPos);
+        mHitBox.set(Math.round(keyParams.xPos), Math.round(keyParams.yPos), Math.round(keyParams.xPos + keyParams.mAbsoluteWidth) + 1,
+                Math.round(keyParams.yPos + keyParams.mAbsoluteHeight));
         mHashCode = computeHashCode(this);
     }
 
@@ -512,9 +509,13 @@ public class Key implements Comparable<Key> {
         mHitBox.top = params.mTopPadding;
     }
 
-    /** The keys of the last row keep the whole gap below them as their touch area, down to the end of the rows (the gap lies in the bottom padding). */
-    public void markAsBottomRow(final KeyboardParams params) {
-        mHitBox.bottom = Math.max(mHitBox.bottom, params.mOccupiedHeight - params.mBottomPadding + params.mVerticalGap);
+    /** The touch area of a key in the row above a border ends at the border; the row below it starts at the same value. */
+    public void setTouchBorderBelow(final int y) {
+        mHitBox.bottom = y;
+    }
+
+    public void setTouchBorderAbove(final int y) {
+        mHitBox.top = y;
     }
 
     public void markAsBottomEdge(final KeyboardParams params) {

@@ -14,8 +14,8 @@ Details:
 - Cause: a key is drawn at the top of its row with the vertical gap under it, and the area that answers touches was the whole row including that
   gap. The drawn key's centre was therefore half a gap above the centre of its touch area: 13 px at the default size settings, 30 px at key gap 250 %
   (Mi A1, 1080 x 1920 px, key gaps of 25 and 59 px), and a touch in the half of the gap that is nearer to the lower key went to the upper key. The side gap was always split in the middle.
-- Fix: the touch areas of a row are moved up by half the gap, so the drawn key is in the middle of its touch area and the border between two rows is the middle of
-  the gap. The drawn keys, the first row's top edge and the bottom row's lower edge are unchanged. Tested with the layout code (KeyHitTest) at the
+- Fix: the border between the touch areas of two rows is the middle between the drawn bottom of the upper row and the drawn top of the lower row, computed once
+  for each pair of rows, so the drawn key is in the middle of its touch area and no pixel row between two keys answers no key or two. The drawn keys, the first row's top edge and the bottom row's lower edge are unchanged. Tested with the layout code (KeyHitTest) at the
   ends of every size slider, with the number row, split keyboard and one-handed mode, in English and Bulgarian, and with taps on a Mi A1.
 
 ## 2.0.11

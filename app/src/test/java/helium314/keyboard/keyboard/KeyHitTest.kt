@@ -83,7 +83,7 @@ class KeyHitTest {
     private fun detector(kb: Keyboard) = KeyDetector().also { it.setKeyboard(kb, 0f, 0f) }
 
     /** What was checked in one keyboard, so that a test can tell that its loops did not run empty. */
-    private class Counts(var keys: Int = 0, var rowPairs: Int = 0, var columnPairs: Int = 0)
+    private class Counts(var keys: Int = 0, var rowPairs: Int = 0, var columnPairs: Int = 0, var sweepPoints: Int = 0, var columns: Int = 0, var changes: Int = 0, var expectedChanges: Int = 0)
 
     /** The key of the next row that is under the centre line of [a]; null when that row has no key there (the gap is then not a key gap). */
     private fun below(a: Drawn, all: List<Drawn>) = all.filter { it.top > a.bottom && it.left <= a.centerX && a.centerX < it.right }
@@ -146,7 +146,41 @@ class KeyHitTest {
                 }
             }
         }
+        sweep(kb, keys, counts, out)
         return out
+    }
+
+    /**
+     * Every integer y from the top of the first row to the bottom of the last row, on the centre line of every drawn key: exactly one key (by the hit boxes)
+     * answers it, KeyDetector returns that key, and it is the drawn key at that y or, in a gap between two rows, the upper key above the middle of the gap
+     * ((drawn bottom of the upper key + drawn top of the lower key) / 2, which belongs to the lower key) and the lower key from there on.
+     */
+    private fun sweep(kb: Keyboard, keys: List<Drawn>, counts: Counts, out: MutableList<String>) {
+        val detector = detector(kb)
+        val firstTop = keys.minOf { it.top }
+        val lastBottom = keys.maxOf { it.bottom }
+        for (x in keys.map { it.centerX }.distinct()) {
+            val column = keys.filter { it.left <= x && x < it.right }.sortedBy { it.top }
+            var previous: Key? = null
+            for (y in firstTop until lastBottom) {
+                val inside = column.firstOrNull { it.top <= y && y < it.bottom }
+                val above = column.lastOrNull { it.bottom <= y }
+                val below = column.firstOrNull { it.top > y }
+                val expected = inside?.key ?: if (above != null && below != null && below.top - above.bottom < above.key.height) {
+                    if (y < (above.bottom + below.top) / 2) above.key else below.key
+                } else null
+                val owners = kb.sortedKeys.filter { !it.isSpacer && it.hitBox.contains(x, y) } // a spacer never answers a touch (KeyDetector skips it)
+                val got = detector.detectHitKey(x, y)
+                counts.sweepPoints++
+                if (expected != null && owners.size != 1) out.add("x $x y $y: ${owners.size} hit boxes contain it: ${owners.map { "${it.label ?: it.code}[${it.x},${it.y}]" }}")
+                if (expected != null && got != owners.singleOrNull()) out.add("x $x y $y: KeyDetector gave ${got?.let { "${it.label ?: it.code}[${it.x},${it.y}]" }}, the hit boxes ${owners.size}")
+                if (expected != null && got != expected) out.add("x $x y $y: expected ${expected.label ?: expected.code}[${expected.x},${expected.y}], got ${got?.let { "${it.label ?: it.code}[${it.x},${it.y}]" }}")
+                if (expected != null && previous != null && got != previous) counts.changes++
+                if (expected != null) previous = got
+            }
+            counts.columns++
+            counts.expectedChanges += column.size - 1
+        }
     }
 
     private fun key2(prefix: String) = createPrefKeyForBooleanSettings(prefix, findIndexOfDefaultSetting(false, false), 2)
@@ -188,6 +222,14 @@ class KeyHitTest {
             slider(Settings.PREF_BOTTOM_PADDING_SCALE_PREFIX, 5f)(e)
             slider(Settings.PREF_KEY_GAP_SCALE_PREFIX, 2.5f)(e)
         },
+        "height 0.8" to slider(Settings.PREF_KEYBOARD_HEIGHT_SCALE_PREFIX, 0.8f),
+        "height 0.95, number row" to { e -> e.putBoolean(Settings.PREF_SHOW_NUMBER_ROW, true); slider(Settings.PREF_KEYBOARD_HEIGHT_SCALE_PREFIX, 0.95f)(e) },
+        "height 1.2, gap 1.3" to { e -> slider(Settings.PREF_KEYBOARD_HEIGHT_SCALE_PREFIX, 1.2f)(e); slider(Settings.PREF_KEY_GAP_SCALE_PREFIX, 1.3f)(e) },
+        "height 1.37, number row, bottom row 2" to { e ->
+            e.putBoolean(Settings.PREF_SHOW_NUMBER_ROW, true)
+            slider(Settings.PREF_KEYBOARD_HEIGHT_SCALE_PREFIX, 1.37f)(e)
+            slider(Settings.PREF_BOTTOM_ROW_SCALE_PREFIX, 2f)(e)
+        },
         "height min, bottom row 0.5, gap 2.5" to { e ->
             slider(Settings.PREF_KEYBOARD_HEIGHT_SCALE_PREFIX, 0.3f)(e)
             slider(Settings.PREF_BOTTOM_ROW_SCALE_PREFIX, 0.5f)(e)
@@ -201,6 +243,27 @@ class KeyHitTest {
         val counts = Counts()
         assertEquals(emptyList(), problems(build(ime, Locale.ENGLISH, KeyboardElement.ALPHABET) { }, counts))
         assertTrue(counts.keys >= 30 && counts.columnPairs >= 15 && counts.rowPairs >= 20, "checked ${counts.keys} keys, ${counts.columnPairs} below and ${counts.rowPairs} next to each other")
+        assertTrue(counts.columns >= 10 && counts.sweepPoints >= 1500, "swept ${counts.sweepPoints} points in ${counts.columns} columns")
+        assertEquals(counts.expectedChanges, counts.changes)
+    }
+
+    /** Pixel rows of the gap between two rows that answered no key (w448dp-h997dp-port-360dpi: rows at 16, 185, 353 and 522, keys 143 high). */
+    @Test fun noPixelRowBetweenTwoRowsOfKeysAnswersNoKey() = withIme { ime ->
+        val checked = HashSet<Int>()
+        for (element in listOf(KeyboardElement.ALPHABET, KeyboardElement.SYMBOLS)) {
+            val kb = build(ime, Locale.ENGLISH, element) { }
+            val detector = detector(kb)
+            val keys = kb.sortedKeys.filter { !it.isSpacer }.map { Drawn(it) }
+            for (a in keys) {
+                val b = below(a, keys) ?: continue
+                for (y in listOf(172, 509)) if (y > a.bottom && y < b.top) {
+                    checked.add(y)
+                    val got = detector.detectHitKey(a.centerX, y)
+                    assertTrue(got == a.key || got == b.key, "$element: ${a.name} above ${b.name}: y $y at x ${a.centerX} gave ${got?.let { "${it.label ?: it.code}[${it.x},${it.y}]" }}")
+                }
+            }
+        }
+        assertEquals(setOf(172, 509), checked) // positive control: both of the reviewed rows were reached
     }
 
     @Test fun aTouchOnADrawnKeyGetsItAndTheGapsAreSplitAtEverySizeSetting() = withIme { ime ->
@@ -210,6 +273,8 @@ class KeyHitTest {
             assertEquals(emptyList(), problems(kb, counts), "${locale.language} $name $element in ${kb.mOccupiedWidth}x${kb.mOccupiedHeight}")
             // positive control: the keyboard had keys and neighbours to check, so "no problems" is not an empty loop
             assertTrue(counts.keys >= 10 && counts.columnPairs >= 3 && counts.rowPairs >= 3, "${locale.language} $name $element: checked ${counts.keys} keys, ${counts.columnPairs} below and ${counts.rowPairs} next to each other")
+            assertTrue(counts.columns >= 3 && counts.sweepPoints >= 100, "${locale.language} $name $element: swept ${counts.sweepPoints} points in ${counts.columns} columns")
+            assertEquals(counts.expectedChanges, counts.changes, "${locale.language} $name $element: the key changed ${counts.changes} times, once between each two keys of a column")
         }
     }
 }
