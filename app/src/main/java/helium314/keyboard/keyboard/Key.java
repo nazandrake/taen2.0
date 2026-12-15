@@ -323,6 +323,8 @@ public class Key implements Comparable<Key> {
         }
         // Horizontal gap is divided equally to both sides of the key.
         mX = Math.round(keyParams.xPos + horizontalGapFloat / 2);
+        // The key is drawn at the top of its row, with the vertical gap below it. The touch area starts as the whole row, gap included;
+        // KeyboardBuilder then moves the border to the next row to the middle of the gap (setTouchBorderBelow, setTouchBorderAbove), once for each pair of rows.
         mY = Math.round(keyParams.yPos);
         mHitBox.set(Math.round(keyParams.xPos), Math.round(keyParams.yPos), Math.round(keyParams.xPos + keyParams.mAbsoluteWidth) + 1,
                 Math.round(keyParams.yPos + keyParams.mAbsoluteHeight));
@@ -505,6 +507,15 @@ public class Key implements Comparable<Key> {
 
     public void markAsTopEdge(final KeyboardParams params) {
         mHitBox.top = params.mTopPadding;
+    }
+
+    /** The touch area of a key in the row above a border ends at the border; the row below it starts at the same value. */
+    public void setTouchBorderBelow(final int y) {
+        mHitBox.bottom = y;
+    }
+
+    public void setTouchBorderAbove(final int y) {
+        mHitBox.top = y;
     }
 
     public void markAsBottomEdge(final KeyboardParams params) {
