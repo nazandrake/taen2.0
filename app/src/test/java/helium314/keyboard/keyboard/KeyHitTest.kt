@@ -263,7 +263,7 @@ class KeyHitTest {
                 }
             }
         }
-        assertEquals(setOf(172, 509), checked) // positive control: both of the reviewed rows were reached
+        assertEquals(setOf(172, 509), checked) // positive control: both of these rows were reached
     }
 
     @Test fun aTouchOnADrawnKeyGetsItAndTheGapsAreSplitAtEverySizeSetting() = withIme { ime ->
