@@ -54,14 +54,23 @@ fun checkVersionUpgrade(context: Context) {
 }
 
 private object AppUpgrade {
+    // The migrations below are for data that the keyboards before Taen wrote: their version codes run from 1000 (first release) to 4201
+    // (the version Taen was made from). Taen's own version codes (5 to 8 for 1.x, 9 and up for 2.x, always the same application id) are far below
+    // 1000 and must stay below it (UpgradeKeepsSettingsTest). Data written by a Taen version is never changed by these migrations: an update
+    // keeps the settings the user made.
+    const val HELIBOARD_FIRST_VERSION_CODE = 1000
+    const val HELIBOARD_LAST_VERSION_CODE = 4201
+
     fun onUpgrade(context: Context) {
         val prefs = context.prefs()
-        val oldVersion = prefs.getInt(Settings.PREF_VERSION_CODE, 0)
-        if (oldVersion == 0) {
+        val storedVersion = prefs.getInt(Settings.PREF_VERSION_CODE, 0)
+        if (storedVersion == 0) {
             // fresh install -> no need to upgrade, as this does things like keeping old defaults which is on wanted on actual upgrade
             prefs.edit { putInt(Settings.PREF_VERSION_CODE, BuildConfig.VERSION_CODE) }
             return
         }
+        // no migration of the earlier keyboards applies to data that is not theirs
+        val oldVersion = if (storedVersion in HELIBOARD_FIRST_VERSION_CODE..HELIBOARD_LAST_VERSION_CODE) storedVersion else Int.MAX_VALUE
         // clear extracted dictionaries, in case updated version contains newer ones
         DictionaryInfoUtils.getCacheDirectories(context).forEach {
             for (file in it.listFiles()!!) {

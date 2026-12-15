@@ -2,14 +2,19 @@
 
 ## 2.0.12
 
-- Touches land on the key you aim at. The space between two rows of keys was all part of the upper row, so a touch just above the top edge of a
-  key typed a letter of the row above. The space is now split in the middle between the two rows, as the space between two keys of a row always
-  was. The keys look the same.
-- Докосванията попадат върху клавиша, към който се целите. Пространството между два реда клавиши беше изцяло част от горния ред и докосване
-  малко над горния ръб на клавиш въвеждаше буква от реда над него. Сега пространството се дели по средата между двата реда, както винаги е било
-  между два клавиша в един ред. Клавишите изглеждат същите.
+- Touches land on the key you aim at: the space between two rows of keys is now split in the middle between the rows, so a touch just above a
+  key no longer types a letter of the row above. The keys look the same.
+- An update now keeps the settings you made, for example the key gap.
+- Докосванията попадат върху клавиша, към който се целите: пространството между два реда клавиши вече се дели по средата между редовете и
+  докосване малко над клавиш не въвежда буква от горния ред. Клавишите изглеждат същите.
+- Обновяването вече запазва настройките, които сте направили, например разстоянието между клавишите.
 
 Details:
+
+- Update: the conversions of old settings that come from the keyboard Taen was made from (AppUpgrade) ran at every Taen update, because Taen's
+  version codes are below theirs, and they reset some settings (the key gap went back to 175 %). They now run only for data of that keyboard
+  (version codes 1000 to 4201); data written by a Taen version (codes 5 to 21 so far) is never changed by an update. Tested for every Taen version
+  code with a value in every setting that one of the conversions reads or writes (UpgradeKeepsSettingsTest).
 
 - Cause: a key is drawn at the top of its row with the vertical gap under it, and the area that answers touches was the whole row including that
   gap. The drawn key's centre was therefore half a gap above the centre of its touch area: 13 px at the default size settings, 30 px at key gap 250 %
