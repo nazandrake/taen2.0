@@ -9,7 +9,8 @@
 #                                                   also TypingEvalTest: EVAL lines and one line per case in <out file>
 #                                                   (--next: the next word among the first three after a space)
 #        tools/typing-test.sh --refine <out file>  also RefineEvalTest (the Refine key on the 60 + 24 evaluation sentences with the real
-#                                                   dictionaries): EVAL lines and one line per sentence in <out file>
+#                                                   dictionaries): EVAL lines and one line per sentence in <out file>; and HeldOutEvalTest (the
+#                                                   held-out sentences, dev and test): EVAL lines and one line per sentence in <out file>.heldout
 # Build output: ~/.cache/taen-native-test/hostjni (TAEN_NATIVE_TEST_DIR).
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
@@ -57,16 +58,16 @@ if [ -n "$eval_out" ]; then
   if [ -n "$next" ]; then props+=("-Ptaen.typingNext=$(abs_specs "$next")"); fi
 fi
 if [ -n "$refine_out" ]; then
-  tests+=(--tests 'helium314.keyboard.latin.refine.RefineEvalTest')
-  props+=("-Ptaen.refineEval=$refine_out")
+  tests+=(--tests 'helium314.keyboard.latin.refine.RefineEvalTest' --tests 'helium314.keyboard.latin.refine.HeldOutEvalTest')
+  props+=("-Ptaen.refineEval=$refine_out" "-Ptaen.heldoutEval=$refine_out.heldout")
 fi
 results="$root/app/build/test-results/testRunTestsUnitTest"
 rm -f "$results"/TEST-helium314.keyboard.latin.TypedWordAutocorrectTest.xml "$results"/TEST-helium314.keyboard.latin.TypingEvalTest.xml \
-  "$results"/TEST-helium314.keyboard.latin.refine.RefineEvalTest.xml
+  "$results"/TEST-helium314.keyboard.latin.refine.RefineEvalTest.xml "$results"/TEST-helium314.keyboard.latin.refine.HeldOutEvalTest.xml
 "$root/gradlew" --console=plain --offline -p "$root" :app:testRunTestsUnitTest --rerun "${tests[@]}" "${props[@]}"
 
 # a skipped test is no pass: the result file must show the test case ran without failure or skip
-python3 -I - "$results/TEST-helium314.keyboard.latin.TypedWordAutocorrectTest.xml" ${refine_out:+"$results/TEST-helium314.keyboard.latin.refine.RefineEvalTest.xml"} <<'EOF'
+python3 -I - "$results/TEST-helium314.keyboard.latin.TypedWordAutocorrectTest.xml" ${refine_out:+"$results/TEST-helium314.keyboard.latin.refine.RefineEvalTest.xml" "$results/TEST-helium314.keyboard.latin.refine.HeldOutEvalTest.xml"} <<'EOF'
 import re, sys
 for path in sys.argv[1:]:
     x = open(path, encoding="utf-8").read()
@@ -76,4 +77,4 @@ for path in sys.argv[1:]:
     print("TYPING TEST PASS (%s tests, %s)" % (m.group(1), path.rsplit("TEST-", 1)[-1]))
 EOF
 if [ -n "$eval_out" ]; then grep '^EVAL' "$eval_out"; fi
-if [ -n "$refine_out" ]; then grep '^EVAL\|^TIME' "$refine_out"; fi
+if [ -n "$refine_out" ]; then grep '^EVAL\|^TIME' "$refine_out" "$refine_out.heldout"; fi

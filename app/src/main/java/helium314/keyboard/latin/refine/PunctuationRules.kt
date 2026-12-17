@@ -15,6 +15,9 @@ object PunctuationRules {
     private val SENTENCE_BREAK = Regex("[.?!]+\\s+")
     private const val TERMINATORS = ".?!"
 
+    // English: the pronoun and its contractions in lower case
+    private val PRONOUN_I = Regex("i(?:['’](?:m|ve|ll|d))?")
+
     // Bulgarian: words that open a question ("дали" only at the start of a sentence: "Не знам дали ..." is not a question)
     private val QUESTION_WORDS_BG = setOf(
         "къде", "кога", "защо", "как", "какво", "кой", "коя", "кое", "кои", "колко", "какъв", "каква", "какви",
@@ -48,6 +51,17 @@ object PunctuationRules {
             val ellipsis = at > 0 && first[at - 1] == '.' && first[at] == '.'
             if (ellipsis || abbreviation(first, at)) m.value else upper(first, m)
         }
+    }
+
+    /**
+     * English: the pronoun "i" and "i'm", "i've", "i'll", "i'd" (also with ’) in lower case get a capital, wherever they stand. Not when it is
+     * part of an address or a code (Chunks), nor in "i-95" or "i.e.".
+     */
+    fun capitaliseI(text: String): String = WORD.replace(text) { m ->
+        val before = text.getOrNull(m.range.first - 1)
+        val after = text.getOrNull(m.range.last + 1)
+        if (!PRONOUN_I.matches(m.value) || before == '-' || after == '-' || Chunks.isProtected(Chunks.around(text, m.range.first, m.range.last + 1))) m.value
+        else "I" + m.value.substring(1)
     }
 
     /** [m] (spaces, then a letter) with the letter in upper case, unless the word with it is an address or a code. */

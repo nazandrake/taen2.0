@@ -120,20 +120,23 @@ A change to a rule, or to the check that guards it, follows `CONTRIBUTING.md`: p
   synthetic gestures, no real swipes are measured). The constants were chosen on words that neither the held-out words nor the decision sample contain.
 - **Refine key.** The toolbar key REFINE (`KeyCode.REFINE`, off in the default toolbar) fixes the text before the cursor, in the paragraph of the
   cursor and at most 600 characters, with no model and no download: spaces in front of `, . ? ! ;`, words that are not in a main dictionary
-  of the active language replaced by the most frequent dictionary word one edit away, a capital at each sentence start, and a final `?` or `.`
-  when the cursor is at the end of its line. The key works only for Bulgarian and English (`Refine.LANGUAGES`); for any other language it
+  of the active language replaced by a dictionary word one edit away when the choice is clear (`SpellingRefiner.choose`), a capital at each
+  sentence start (English: also the word "I"), and a final `?` or `.` when the cursor is at the end of its line. The key works only for Bulgarian and English (`Refine.LANGUAGES`); for any other language it
   reads nothing and changes nothing. A word is letters and digits with an apostrophe or hyphen between letters (`Words`); a word the cursor is
   inside is not touched. A read that stops short of the start of the field, with no paragraph break in it, leaves out its first (probably cut)
-  word and does not start a sentence. A word typed with a capital, a hyphenated word, an address or a code, a word whose only candidate is a
-  name, and a word with no candidate are not respelled (they may still be capitalised at a sentence start; in Bulgarian a Latin look-alike
-  letter may be made Cyrillic). `RefineAction` reads the
+  word and does not start a sentence. A word is respelled only when its candidate is clear: of the candidates with a letter missing or two
+  letters swapped (else of the others) exactly one, with a dictionary frequency of at least 20, and for a word of at most 4 letters no other
+  candidate of any kind; a word next to another word that is in no dictionary stays. A word typed with a capital, a hyphenated word, an
+  address or a code, a word whose only candidate is a name, and a word with no clear candidate are not respelled (they may still be
+  capitalised at a sentence start; in Bulgarian a Latin look-alike letter may be made Cyrillic). `RefineAction` reads the
   text only on the key press, in memory, and replaces it as ONE edit (`RichInputConnection.replaceBeforeCursor`: every answer of the editor
   is checked, a refused step puts the cursor back and changes nothing; one undo); nothing is
   stored, learned, logged or sent, nothing is read in a password field or while the device is locked (`KeyCode.isIsBlockedWhenLocked`), the
   dictionaries are the keyboard's own (`DictionaryFacilitator.getMainFrequency`; the personal and learned words only keep a word as it is, and
   only where `userWordsForVoice` allows them). At most 60 different unknown words and 1.5 s of dictionary lookups per press. Tests:
-  `RefineCoreTest`, `RefineEdgeTest`, `InputLogicTest` (refine key), `RefineEvalTest` (`tools/typing-test.sh --refine <file>`: 60 + 24 sentences
-  on the real dictionaries).
+  `RefineCoreTest`, `RefineEdgeTest`, `SpellingConfidenceTest`, `EnglishICapitalTest`, `HeldOutFixturesTest`, `InputLogicTest` (refine key),
+  `RefineEvalTest` and `HeldOutEvalTest` (`tools/typing-test.sh --refine <file>`: 60 + 24 sentences, and the held-out sentences of the design
+  and test sets, on the real dictionaries).
 - **Emoji search and smart quotes.** CLDR names and keywords from `assets/emoji_search`; `EmojiSearchIndex`, `EmojiKeywordDictionary`
   and `SmartQuotes` have no file, network, log, preference or storage class (SourceRules). An emoji is never auto-corrected to.
 

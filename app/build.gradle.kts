@@ -113,7 +113,7 @@ android {
                 test.doFirst { tmp.mkdirs() }
                 test.systemProperty("java.io.tmpdir", tmp.absolutePath)
                 // the host build of the dictionary engine and the evaluation options for the typing tests (tools/typing-test.sh passes them)
-                for (p in listOf("taen.hostJni", "taen.typingEval", "taen.typingText", "taen.typingLangs", "taen.typingNext", "taen.refineEval"))
+                for (p in listOf("taen.hostJni", "taen.typingEval", "taen.typingText", "taen.typingLangs", "taen.typingNext", "taen.refineEval", "taen.heldoutEval"))
                     providers.gradleProperty(p).orNull?.let { test.systemProperty(p, it) }
                 providers.gradleProperty("taen.hostJni").orNull?.let { dir ->
                     test.inputs.file(File(dir, "libjni_latinime.so")).withPropertyName("hostEngine") // a rebuilt engine runs the tests again

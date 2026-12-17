@@ -73,9 +73,10 @@ class RefineEdgeTest {
         assertEquals("it’s", en("it's" to 200).refine("it’s")) // a known word with a typographic apostrophe stays as typed
     }
 
-    @Test fun oneLetterWordsAreSkippedAndTiesTakeTheLaterSpelling() {
+    @Test fun oneLetterWordsAreSkippedAndAShortWordWithRivalsStays() {
         assertEquals("ъ", bg("а" to 200).refine("ъ"))
-        assertEquals("ще", bg("ще" to 200, "че" to 200).refine("ше")) // щ comes after ч
+        assertEquals("ше", bg("ще" to 200, "че" to 100).refine("ше")) // two candidates for a short word: not clear
+        assertEquals("ще", bg("ще" to 200).refine("ше")) // positive control: the only candidate
     }
 
     @Test fun otherLanguagesAreNotSpelled() {
@@ -85,14 +86,14 @@ class RefineEdgeTest {
     // ---- bounds ---------------------------------------------------------------------------------------------------------
 
     @Test fun theTimeBudgetLeavesTheRestUnchanged() {
-        val words = Words("къде" to 200, "защо" to 200)
+        val words = Words("къде" to 200, "защо" to 200, "си" to 250)
         var t = 0L
         // each reading of the clock is one second later: the start, then one reading before each unknown word
         val limited = SpellingRefiner(words, "bg", budgetMs = 1500, clock = { t += 1_000_000_000L; t })
-        assertEquals("къде зщо", limited.refine("кде зщо")) // the second word is reached after 2 s: unchanged
+        assertEquals("къде си зщо", limited.refine("кде си зщо")) // the second word is reached after 2 s: unchanged
         t = 0L
         val roomy = SpellingRefiner(words, "bg", budgetMs = 5000, clock = { t += 1_000_000_000L; t })
-        assertEquals("къде защо", roomy.refine("кде зщо")) // positive control
+        assertEquals("къде си защо", roomy.refine("кде си зщо")) // positive control
     }
 
     @Test fun atMostSixtyDifferentUnknownWordsAreLookedUp() {
@@ -108,10 +109,10 @@ class RefineEdgeTest {
     }
 
     @Test fun aRepeatedWordIsLookedUpOnce() {
-        val once = Words("къде" to 200)
-        SpellingRefiner(once, "bg").refine("кде")
-        val twice = Words("къде" to 200)
-        assertEquals("къде къде", SpellingRefiner(twice, "bg").refine("кде кде"))
+        val once = Words("къде" to 200, "си" to 250)
+        SpellingRefiner(once, "bg").refine("кде си")
+        val twice = Words("къде" to 200, "си" to 250)
+        assertEquals("къде си къде", SpellingRefiner(twice, "bg").refine("кде си кде"))
         assertEquals(once.lookups, twice.lookups)
     }
 

@@ -14,9 +14,10 @@ class RefineCoreTest {
 
     private val bg = Words("къде" to 200, "си" to 250, "защото" to 180, "ще" to 240, "че" to 245, "те" to 230)
 
-    @Test fun anUnknownWordBecomesTheMostFrequentWordOneEditAway() {
-        // "ше" is one edit from "ще", "че" and "те": the most frequent of them wins
-        assertEquals("че", SpellingRefiner(bg, "bg").refine("ше"))
+    @Test fun anUnknownWordBecomesTheClearDictionaryWordOneEditAway() {
+        // "ше" is one edit from "ще", "че" and "те" and is a short word: not clear, it stays
+        assertEquals("ше", SpellingRefiner(bg, "bg").refine("ше"))
+        assertEquals("ще", SpellingRefiner(Words("ще" to 240), "bg").refine("ше")) // positive control: the only candidate
         assertEquals("къде си", SpellingRefiner(bg, "bg").refine("кде си"))
     }
 
