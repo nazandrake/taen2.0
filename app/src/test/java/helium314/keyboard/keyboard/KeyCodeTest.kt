@@ -19,6 +19,12 @@ class KeyCodeTest {
         assertEquals(emptyMap(), clashes)
     }
 
+    @Test fun refineReadsTheFieldSoItIsBlockedWhileTheDeviceIsLocked() {
+        assertTrue(KeyCode.isIsBlockedWhenLocked(KeyCode.REFINE))
+        assertTrue(KeyCode.REFINE in KeyCode.Spec.INTERNAL_HELI)
+        assertTrue(!KeyCode.isIsBlockedWhenLocked(KeyCode.CLEAR_ALL)) // the key that reads nothing is not blocked
+    }
+
     @Test fun theQuickPanelAndF12AreDifferentCodesInTheAppRange() {
         assertTrue(KeyCode.QUICK_SETTINGS != KeyCode.F12)
         assertTrue(KeyCode.QUICK_SETTINGS in KeyCode.Spec.INTERNAL_HELI)

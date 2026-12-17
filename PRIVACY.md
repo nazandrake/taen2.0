@@ -216,6 +216,25 @@ that a class of the package inherits is checked against the class it comes from,
 one door into the engine (an exception that a library call inside it throws can carry field text in its message, which the system would write to the log: the
 keyboard drops anything the engine throws, an Error from a failing initializer included (only an out-of-memory or stack-overflow error of the VM passes), unread, does not log or keep it, shows one generic message and goes back to typing; `GuardedVimEngineTest`) and the release APK scan (no process is started by anything shipped).
 
+## Refine
+
+The Refine key is a toolbar key (Settings > Toolbar; off until you turn it on). It works only when the keyboard language is Bulgarian or
+English; for any other language it does nothing and reads nothing. When you press it, Refine itself reads at most the last 601 characters
+before the cursor and 64 after it (to see whether the line ends there). After its edit (also when the app refuses it), the keyboard refreshes its usual
+text memory of up to 1024 characters before the cursor, as it does after a cursor move while you type; that memory is kept only in memory, is not stored or sent, and is replaced at the next refresh. It changes only the part of the cursor's paragraph before the
+cursor, at most 600 characters: spaces before a mark, spelling, capitals (in English also the word "I") and the final mark, using the keyboard's
+own dictionaries. A word is respelled only when the choice is clear; otherwise, and next to another word that is not in the dictionary, it
+stays as typed. It puts the result back as one edit. It uses no model and no network. The text
+stays in memory for that call: it is not stored, not learned, not logged, not put on the clipboard and not sent anywhere, and the words it
+replaces are not added to the learned words. It reads nothing in a password field or while the device is locked. The personal and learned
+words are used only to recognise a word as known (so that it is kept, or in Bulgarian gets its Latin look-alike letters made Cyrillic),
+never as a replacement for another word, and only where they may be used for suggestions (not in an incognito field). A word that is not
+in the dictionary can be wrong to change (a name, a brand, a borrowed word). A word typed with a capital or with a hyphen is not
+respelled, but it can still get a capital at the start of a sentence, and in Bulgarian a Latin look-alike letter in it can be made
+Cyrillic. An address or a code (a word with @, /, \, #, _ or a dot between letters) is not changed. The undo is the app's own: in many apps
+one undo gives the old text back; some apps merge it with the typing just before, and some have no undo. Checks: `RefineCoreTest`, `RefineEdgeTest`,
+`SpellingConfidenceTest`, `EnglishICapitalTest`, `HeldOutFixturesTest`, `InputLogicTest` (refine key), `RefineEvalTest`, `HeldOutEvalTest`.
+
 ## What a keyboard cannot protect against
 
 Taen sees what you type, so it can protect what it stores and shows, not what other software does with the same text.

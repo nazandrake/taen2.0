@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+- New Refine key (Settings > Toolbar, off until you turn it on): one press fixes spelling, capitals and the final question mark or full stop of
+  the text before the cursor, with the keyboard's own dictionaries and no network. It works in Bulgarian and English only; for other languages
+  it does nothing. A word is respelled only when the choice is clear; English "i" becomes "I". It is one edit: in many apps one undo gives the
+  old text back, and some apps merge it with the typing just before, and some have no undo. Nothing is stored or learned.
+- Нов клавиш „Поправяне на текста“ (Настройки > Лента с инструменти, изключен, докато не го включите): едно натискане поправя правописа, главните
+  букви и въпросителния знак или точката в края на текста пред курсора, със собствените речници на клавиатурата и без мрежа. Работи само на
+  български и английски; за другите езици не прави нищо. Дума се поправя само когато изборът е ясен; английското „i“ става „I“. Промяната е
+  една: в много приложения една отмяна връща стария текст, а някои приложения я сливат с въведеното малко преди това, а някои нямат отмяна. Нищо не се записва и
+  не се научава.
+
 ## 2.0.12
 
 - Touches land on the key you aim at: the space between two rows of keys is now split in the middle between the rows, so a touch just above a

@@ -8,6 +8,9 @@
 #        tools/typing-test.sh --eval <out file> [--text <lang>:<file>[;<lang>:<file>]] [--langs bg,bg-bds,en|none] [--next <lang>:<file>[;...]]
 #                                                   also TypingEvalTest: EVAL lines and one line per case in <out file>
 #                                                   (--next: the next word among the first three after a space)
+#        tools/typing-test.sh --refine <out file>  also RefineEvalTest (the Refine key on the 60 + 24 evaluation sentences with the real
+#                                                   dictionaries): EVAL lines and one line per sentence in <out file>; and HeldOutEvalTest (the
+#                                                   held-out sentences, dev and test): EVAL lines and one line per sentence in <out file>.heldout
 # Build output: ~/.cache/taen-native-test/hostjni (TAEN_NATIVE_TEST_DIR).
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
@@ -24,14 +27,15 @@ abs_specs() {
   printf '%s' "${out%;}"
 }
 
-eval_out=""; text=""; langs=""; next=""
+eval_out=""; text=""; langs=""; next=""; refine_out=""
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --eval) eval_out="$(realpath -m "$2")"; shift 2 ;;
     --text) text="$2"; shift 2 ;;
     --langs) langs="$2"; shift 2 ;;
     --next) next="$2"; shift 2 ;;
-    *) echo "usage: $0 [--eval <out file> [--text <lang>:<file>] [--langs bg,bg-bds,en|none] [--next <lang>:<file>]]" >&2; exit 2 ;;
+    --refine) refine_out="$(realpath -m "$2")"; shift 2 ;;
+    *) echo "usage: $0 [--eval <out file> [--text <lang>:<file>] [--langs bg,bg-bds,en|none] [--next <lang>:<file>]] [--refine <out file>]" >&2; exit 2 ;;
   esac
 done
 
@@ -53,17 +57,24 @@ if [ -n "$eval_out" ]; then
   if [ -n "$langs" ]; then props+=("-Ptaen.typingLangs=$langs"); fi
   if [ -n "$next" ]; then props+=("-Ptaen.typingNext=$(abs_specs "$next")"); fi
 fi
+if [ -n "$refine_out" ]; then
+  tests+=(--tests 'helium314.keyboard.latin.refine.RefineEvalTest' --tests 'helium314.keyboard.latin.refine.HeldOutEvalTest')
+  props+=("-Ptaen.refineEval=$refine_out" "-Ptaen.heldoutEval=$refine_out.heldout")
+fi
 results="$root/app/build/test-results/testRunTestsUnitTest"
-rm -f "$results"/TEST-helium314.keyboard.latin.TypedWordAutocorrectTest.xml "$results"/TEST-helium314.keyboard.latin.TypingEvalTest.xml
+rm -f "$results"/TEST-helium314.keyboard.latin.TypedWordAutocorrectTest.xml "$results"/TEST-helium314.keyboard.latin.TypingEvalTest.xml \
+  "$results"/TEST-helium314.keyboard.latin.refine.RefineEvalTest.xml "$results"/TEST-helium314.keyboard.latin.refine.HeldOutEvalTest.xml
 "$root/gradlew" --console=plain --offline -p "$root" :app:testRunTestsUnitTest --rerun "${tests[@]}" "${props[@]}"
 
 # a skipped test is no pass: the result file must show the test case ran without failure or skip
-python3 -I - "$results/TEST-helium314.keyboard.latin.TypedWordAutocorrectTest.xml" <<'EOF'
+python3 -I - "$results/TEST-helium314.keyboard.latin.TypedWordAutocorrectTest.xml" ${refine_out:+"$results/TEST-helium314.keyboard.latin.refine.RefineEvalTest.xml" "$results/TEST-helium314.keyboard.latin.refine.HeldOutEvalTest.xml"} <<'EOF'
 import re, sys
-x = open(sys.argv[1], encoding="utf-8").read()
-m = re.search(r'<testsuite [^>]*tests="(\d+)" skipped="(\d+)" failures="(\d+)" errors="(\d+)"', x)
-if not m or m.group(1) == "0" or m.group(2) != "0" or m.group(3) != "0" or m.group(4) != "0":
-    sys.exit("TYPING TEST FAIL: %s" % (m.group(0) if m else "no result"))
-print("TYPING TEST PASS (%s tests)" % m.group(1))
+for path in sys.argv[1:]:
+    x = open(path, encoding="utf-8").read()
+    m = re.search(r'<testsuite [^>]*tests="(\d+)" skipped="(\d+)" failures="(\d+)" errors="(\d+)"', x)
+    if not m or m.group(1) == "0" or m.group(2) != "0" or m.group(3) != "0" or m.group(4) != "0":
+        sys.exit("TYPING TEST FAIL: %s" % (m.group(0) if m else "no result"))
+    print("TYPING TEST PASS (%s tests, %s)" % (m.group(1), path.rsplit("TEST-", 1)[-1]))
 EOF
 if [ -n "$eval_out" ]; then grep '^EVAL' "$eval_out"; fi
+if [ -n "$refine_out" ]; then grep '^EVAL\|^TIME' "$refine_out" "$refine_out.heldout"; fi

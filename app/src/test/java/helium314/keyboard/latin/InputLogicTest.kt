@@ -26,6 +26,7 @@ import helium314.keyboard.latin.common.LocaleUtils.constructLocale
 import helium314.keyboard.latin.common.StringUtils
 import helium314.keyboard.latin.inputlogic.InputLogic
 import helium314.keyboard.latin.inputlogic.SpaceState
+import helium314.keyboard.latin.refine.RefineAction
 import helium314.keyboard.latin.settings.Settings
 import helium314.keyboard.latin.utils.ScriptUtils
 import helium314.keyboard.latin.utils.SubtypeSettings
@@ -1070,6 +1071,188 @@ class InputLogicTest {
         assertEquals(learned, ShadowFacilitator2.added.size)
     }
 
+    // ---- the Refine key: the text before the cursor is refined as one edit (no dictionary words are loaded here: the spelling step is
+    // covered by RefineEvalTest on the real dictionaries; here the key, the edit and the privacy rules) --------------------------------
+
+    @Test fun refineCapitalisesAndEndsTheTextAsOneEdit() {
+        setText("hello world")
+        ShadowInputMethodService.textChanges.clear()
+        functionalKeyPress(KeyCode.REFINE)
+        assertEquals("Hello world.", text)
+        assertEquals(12, cursor)
+        assertEquals(listOf("commitText"), ShadowInputMethodService.textChanges, "one replacement, no delete and no second commit")
+    }
+
+    @Test fun refineMarksAQuestion() {
+        setText("where can I park")
+        functionalKeyPress(KeyCode.REFINE)
+        assertEquals("Where can I park?", text)
+    }
+
+    @Test fun refineDoesNotTouchTheTextAfterTheCursorOrAWordTheCursorIsIn() {
+        setText("hello world and more")
+        setCursorPosition(9) // hello wor|ld and more
+        functionalKeyPress(KeyCode.REFINE)
+        assertEquals("Hello world and more", text) // a capital, no mark: the text goes on
+        assertEquals(9, cursor)
+        setText("one two three")
+        setCursorPosition(3) // one| two three
+        functionalKeyPress(KeyCode.REFINE)
+        assertEquals("One two three", text)
+        assertEquals(3, cursor)
+    }
+
+    @Test fun refineOnlyReadsTheParagraphOfTheCursor() {
+        currentInputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+        setText("first line\nsecond line")
+        functionalKeyPress(KeyCode.REFINE)
+        assertEquals("first line\nSecond line.", text)
+    }
+
+    @Test fun refineWithNothingToChangeChangesNothing() {
+        setText("Hello world.")
+        ShadowInputMethodService.textChanges.clear()
+        functionalKeyPress(KeyCode.REFINE)
+        assertEquals("Hello world.", text)
+        assertEquals(emptyList(), ShadowInputMethodService.textChanges)
+        assertEquals(listOf("Nothing to refine"), ShadowKeyboardSwitcher.toasts) // the short message says that the key was reached
+        ShadowKeyboardSwitcher.toasts.clear()
+        setText("hello world") // positive control: the same key changes text that needs it
+        functionalKeyPress(KeyCode.REFINE)
+        assertEquals("Hello world.", text)
+        assertEquals(emptyList(), ShadowKeyboardSwitcher.toasts)
+    }
+
+    @Test fun refineDoesNothingWithASelectionAndInAnEmptyField() {
+        setText("abc def")
+        setCursorPosition(0, 3)
+        ShadowInputMethodService.textChanges.clear()
+        functionalKeyPress(KeyCode.REFINE)
+        assertEquals("abc def", text)
+        assertEquals(emptyList(), ShadowKeyboardSwitcher.toasts) // refused: no message
+        setText("")
+        functionalKeyPress(KeyCode.REFINE)
+        assertEquals("", text)
+        assertEquals(emptyList(), ShadowInputMethodService.textChanges)
+        assertEquals(listOf("Nothing to refine"), ShadowKeyboardSwitcher.toasts) // an empty field: nothing to refine
+    }
+
+    @Test fun refineReadsNothingInAPasswordField() {
+        currentInputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+        setText("s3cret word")
+        val readsBefore = ShadowInputMethodService.textReads
+        latinIME.currentInputConnection.getTextBeforeCursor(1, 0)
+        assertEquals(readsBefore + 1, ShadowInputMethodService.textReads) // positive control: a read is counted
+        press(KeyCode.REFINE)
+        handleMessages()
+        assertEquals("s3cret word", text)
+        assertEquals(readsBefore + 1, ShadowInputMethodService.textReads, "the refine key read no text")
+    }
+
+    @Test fun refineEndsTheWordBeingTypedAndLearnsNothing() {
+        setText("")
+        chainInput("helo")
+        assertEquals("helo", composingText) // positive control: the word is being composed
+        val learned = ShadowFacilitator2.added.size
+        functionalKeyPress(KeyCode.REFINE)
+        handleMessages()
+        assertEquals("Helo.", text)
+        assertEquals("", composingText)
+        assertEquals(learned, ShadowFacilitator2.added.size)
+        assertEquals("", lastAddedWord)
+    }
+
+    @Test fun refineKeepsTheTextAndTheCursorWhenTheEditorRefusesTheNewText() {
+        setText("hello")
+        ShadowInputMethodService.commitTextAccepted = false // the editor selects the text, then answers false to the new text
+        functionalKeyPress(KeyCode.REFINE)
+        assertEquals("hello", text)
+        assertEquals(5, cursor, "the selection of the old text is taken back: the cursor is at the end, nothing is selected")
+        assertEquals(5, connection.expectedSelectionStart)
+        assertEquals(5, connection.expectedSelectionEnd)
+        assertEquals(emptyList(), ShadowKeyboardSwitcher.toasts) // refused: no message
+        ShadowInputMethodService.commitTextAccepted = true
+        input('x') // typing goes after the old text, it does not replace it
+        assertEquals("hellox", text)
+        setText("hello") // positive control: the same text is refined when the editor accepts the edit
+        functionalKeyPress(KeyCode.REFINE)
+        assertEquals("Hello.", text)
+        assertEquals(6, cursor)
+    }
+
+    @Test fun refineChangesNothingWhenTheEditorRefusesTheSelection() {
+        setText("hello")
+        ShadowInputMethodService.setSelectionAccepted = false
+        ShadowInputMethodService.textChanges.clear()
+        functionalKeyPress(KeyCode.REFINE)
+        assertEquals("hello", text)
+        assertEquals(5, cursor)
+        assertEquals(5, connection.expectedSelectionStart)
+        assertEquals(emptyList(), ShadowInputMethodService.textChanges, "no text was committed")
+        assertEquals(emptyList(), ShadowKeyboardSwitcher.toasts)
+    }
+
+    @Test fun refineChangesNothingWhenTheEditorRefusesToEndTheComposing() {
+        setText("hello")
+        ShadowInputMethodService.finishComposingAccepted = false
+        ShadowInputMethodService.textChanges.clear()
+        press(KeyCode.REFINE) // not functionalKeyPress: its consistency check expects an editor that ended the composing
+        handleMessages()
+        assertEquals("hello", text)
+        assertEquals(5, cursor)
+        assertEquals(emptyList(), ShadowInputMethodService.textChanges)
+        ShadowInputMethodService.finishComposingAccepted = true // positive control
+        setText("hello")
+        functionalKeyPress(KeyCode.REFINE)
+        assertEquals("Hello.", text)
+    }
+
+    @Test fun refineWorksOnlyInBulgarianAndEnglish() {
+        for ((tag, typed) in listOf("fr" to "ça va ? oui !", "tr" to "istanbul")) {
+            setText(typed)
+            latinIME.switchToSubtype(SubtypeSettings.getResourceSubtypesForLocale(tag.constructLocale()).first())
+            assertEquals(tag, settingsValues.mLocale.language, "the test types $tag")
+            ShadowKeyboardSwitcher.toasts.clear()
+            ShadowInputMethodService.textChanges.clear()
+            val reads = ShadowInputMethodService.textReads
+            assertEquals(RefineAction.Result.UNSUPPORTED, RefineAction.perform(connection, inputLogic.mDictionaryFacilitator, settingsValues), tag)
+            assertEquals(reads, ShadowInputMethodService.textReads, "$tag: no text was read")
+            functionalKeyPress(KeyCode.REFINE)
+            assertEquals(typed, text, tag)
+            assertEquals(emptyList(), ShadowInputMethodService.textChanges, tag)
+            assertEquals(listOf("Refine is available for Bulgarian and English"), ShadowKeyboardSwitcher.toasts, tag)
+        }
+        // positive controls: Bulgarian and English are refined (setText starts a new field with the English subtype)
+        startBulgarian("здравей свят")
+        assertEquals("bg", settingsValues.mLocale.language)
+        ShadowKeyboardSwitcher.toasts.clear()
+        functionalKeyPress(KeyCode.REFINE)
+        assertEquals("Здравей свят.", text)
+        assertEquals(emptyList(), ShadowKeyboardSwitcher.toasts)
+        setText("hello world")
+        latinIME.switchToSubtype(SubtypeSettings.getResourceSubtypesForLocale("en_US".constructLocale()).first())
+        assertEquals("en", settingsValues.mLocale.language)
+        val reads = ShadowInputMethodService.textReads
+        assertEquals(RefineAction.Result.CHANGED, RefineAction.perform(connection, inputLogic.mDictionaryFacilitator, settingsValues))
+        assertTrue(ShadowInputMethodService.textReads > reads, "positive control: the same call reads the field when the language is English")
+        assertEquals("Hello world.", text)
+    }
+
+    @Test fun refineGivesNoCapitalToTheFirstWordOfAShortRead() {
+        setText("hello world there")
+        // the editor gives only "world there" when the keyboard reloads its text cache: the field is longer than that, the cursor is at 17
+        ShadowInputMethodService.textBeforeCursorLimit = 11
+        assertTrue(connection.resetCachesUponCursorMoveAndReturnSuccess(17, 17, false))
+        assertEquals(17, connection.expectedSelectionStart)
+        press(KeyCode.REFINE) // not functionalKeyPress: its consistency check expects the editor to give all the text
+        handleMessages()
+        assertEquals("hello world there.", text) // the cut word is left as it is, "there" is not a sentence start
+        ShadowInputMethodService.textBeforeCursorLimit = null
+        setText("hello world there") // positive control: the whole text is read, it starts a sentence
+        functionalKeyPress(KeyCode.REFINE)
+        assertEquals("Hello world there.", text)
+    }
+
     // ------- helper functions ---------
 
     // should be called before every test, so the same state is guaranteed
@@ -1079,6 +1262,7 @@ class InputLogicTest {
         currentScript = ScriptUtils.SCRIPT_LATIN
         ShadowInputMethodService.reset()
         lastAddedWord = ""
+        ShadowKeyboardSwitcher.toasts.clear()
 
         // reset settings
         latinIME.prefs().edit { clear() }
@@ -1621,6 +1805,12 @@ class ShadowKeyboardSwitcher {
     fun setOneHandedModeEnabled(enabled: Boolean, force: Boolean) = Unit
     @Implementation
     fun getCurrentKeyboardScript() = currentScript
+    @Implementation
+    // the toast of a keyboard without a view: recorded, not shown
+    fun showToast(text: String, briefToast: Boolean) { toasts.add(text) }
+    companion object {
+        val toasts = ArrayList<String>()
+    }
 }
 
 @Implements(DictionaryFacilitatorImpl::class)

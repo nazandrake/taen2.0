@@ -1,0 +1,282 @@
+id	lang	kind	typed	expected	foreign
+bg-typo-test001	bg	typo	времето днес е много хубаф	Времето днес е много хубав.	
+bg-typo-test002	bg	typo	не мога да намеря ключовте си	Не мога да намеря ключовете си.	
+bg-typo-test003	bg	typo	къде е най-близката аптка	Къде е най-близката аптека?	
+bg-typo-test004	bg	typo	децата играят в градинта	Децата играят в градината.	
+bg-typo-test005	bg	typo	трабва да платя сметката за тока	Трябва да платя сметката за тока.	
+bg-typo-test006	bg	typo	колко струва билтът до Варна	Колко струва билетът до Варна?	
+bg-typo-test007	bg	typo	днес имам рождне ден	Днес имам рожден ден.	
+bg-typo-test008	bg	typo	искам да пътвам до морето през лятото	Искам да пътувам до морето през лятото.	
+bg-typo-test009	bg	typo	прочетох книгта за един ден	Прочетох книгата за един ден.	
+bg-typo-test010	bg	typo	имаме среща в петък сутриннта	Имаме среща в петък сутринта.	
+bg-typo-test011	bg	typo	чакам те пред входа на блока, не се бавии	Чакам те пред входа на блока, не се бави.	
+bg-typo-test012	bg	typo	къщата им е на два етжа	Къщата им е на два етажа.	
+bg-typo-test013	bg	typo	колата ми се разваил по пътя	Колата ми се развали по пътя.	
+bg-typo-test014	bg	typo	нося ти подаръг за рождения ден	Нося ти подарък за рождения ден.	
+bg-typo-test015	bg	typo	искаш ли да пиеме кафе	Искаш ли да пием кафе?	
+bg-typo-test016	bg	typo	вчера гледахме хубаф филм	Вчера гледахме хубав филм.	
+bg-typo-test017	bg	typo	децата са на училише до два часа	Децата са на училище до два часа.	
+bg-typo-test018	bg	typo	мгоа ли да ти се обадя по-късно	Мога ли да ти се обадя по-късно?	
+bg-typo-test019	bg	typo	супата е още тпла	Супата е още топла.	
+bg-typo-test020	bg	typo	утре е почивне ден	Утре е почивен ден.	
+bg-typo-test021	bg	typo	намерих чудесен ресторнат близо до центъра	Намерих чудесен ресторант близо до центъра.	
+bg-typo-test022	bg	typo	помогни ми с багжа	Помогни ми с багажа.	
+bg-typo-test023	bg	typo	имам главоболи от сутринта	Имам главоболие от сутринта.	
+bg-typo-test024	bg	typo	сестра ми живее в чужбна	Сестра ми живее в чужбина.	
+bg-typo-test025	bg	typo	вечеррята е готова	Вечерята е готова.	
+bg-typo-test026	bg	typo	ще дойда с влака в шесст часа	Ще дойда с влака в шест часа.	
+bg-typo-test027	bg	typo	отиваме на гсоти при леля	Отиваме на гости при леля.	
+bg-typo-test028	bg	typo	изпратих ти фйала по имейл	Изпратих ти файла по имейл.	
+bg-typo-test029	bg	typo	кафето е прекалено гореещо	Кафето е прекалено горещо.	
+bg-typo-test030	bg	typo	кой ще ни закара до летишето	Кой ще ни закара до летището?	
+bg-typo-test031	bg	typo	купихме нов двиан за хола	Купихме нов диван за хола.	
+bg-typo-test032	bg	typo	рабрах, че се местиш	Разбрах, че се местиш.	
+bg-typo-test033	bg	typo	имаш ли врме за разговор	Имаш ли време за разговор?	
+bg-typo-test034	bg	typo	очаквам отговра ти до утре	Очаквам отговора ти до утре.	
+bg-typo-test035	bg	typo	вкъщи няма хляп	Вкъщи няма хляб.	
+bg-typo-test036	bg	typo	бъди внимтелен на пътя	Бъди внимателен на пътя.	
+bg-typo-test037	bg	typo	приятелят ми е лекра	Приятелят ми е лекар.	
+bg-typo-test038	bg	typo	чаят е вече студне	Чаят е вече студен.	
+bg-typo-test039	bg	typo	взех изпита с добра оценкаа	Взех изпита с добра оценка.	
+bg-typo-test040	bg	typo	спомнмя си онзи ден	Спомням си онзи ден.	
+bg-typo-test041	bg	typo	кучето ми обича разходкии	Кучето ми обича разходки.	
+bg-typo-test042	bg	typo	утре започва новта работа	Утре започва новата работа.	
+bg-typo-test043	bg	typo	заключи вратата, когато излизш	Заключи вратата, когато излизаш.	
+bg-typo-test044	bg	typo	хората чакт на опашка	Хората чакат на опашка.	
+bg-typo-test045	bg	typo	мисля, че грешишш	Мисля, че грешиш.	
+bg-typo-test046	bg	typo	благодрение на теб успяхме	Благодарение на теб успяхме.	
+bg-typo-test047	bg	typo	искам да ти покжа нещо	Искам да ти покажа нещо.	
+bg-typo-test048	bg	typo	няма да закъснеея	Няма да закъснея.	
+bg-typo-test049	bg	typo	учителката ни даде домшно	Учителката ни даде домашно.	
+bg-typo-test050	bg	typo	тази рокля ми харасва	Тази рокля ми харесва.	
+bg-typo-test051	bg	typo	ходихме на кино сонщи	Ходихме на кино снощи.	
+bg-typo-test052	bg	typo	направи ми услга, моля те	Направи ми услуга, моля те.	
+bg-typo-test053	bg	typo	сутринта пихме кафе на терсата	Сутринта пихме кафе на терасата.	
+bg-typo-test054	bg	typo	нов тлефон ли си взел	Нов телефон ли си взел?	
+bg-typo-test055	bg	typo	вкусът на сладоледа е чудесне	Вкусът на сладоледа е чудесен.	
+bg-typo-test056	bg	typo	отложиха срещата за следващта седмица	Отложиха срещата за следващата седмица.	
+bg-typo-test057	bg	typo	благодаря за покантата	Благодаря за поканата.	
+bg-typo-test058	bg	typo	ние сме в кухняа	Ние сме в кухнята.	
+bg-typo-test059	bg	typo	не се тревожи, всичко е нарде	Не се тревожи, всичко е наред.	
+bg-typo-test060	bg	typo	имаме нов сосед	Имаме нов съсед.	
+bg-typo-test061	bg	typo	магазинът отваря в деевт часа	Магазинът отваря в девет часа.	
+bg-typo-test062	bg	typo	утре ще ти вървна парите	Утре ще ти върна парите.	
+bg-typo-test063	bg	typo	сега чакам таски	Сега чакам такси.	
+bg-typo-test064	bg	typo	мисля да смня работата си	Мисля да сменя работата си.	
+bg-typo-test065	bg	typo	купих си нови очиал	Купих си нови очила.	
+bg-typo-test066	bg	typo	имам среща със зъболекрая	Имам среща със зъболекаря.	
+bg-typo-test067	bg	typo	книгта е на масата	Книгата е на масата.	
+bg-typo-test068	bg	typo	отиде да плува в басйена	Отиде да плува в басейна.	
+bg-typo-test069	bg	typo	колегта ми е болен	Колегата ми е болен.	
+bg-typo-test070	bg	typo	лекарят предписа лекарсва	Лекарят предписа лекарства.	
+bg-typo-test071	bg	typo	влакът тръгва от втора линя	Влакът тръгва от втора линия.	
+bg-typo-test072	bg	typo	не прпускай урока	Не пропускай урока.	
+bg-typo-test073	bg	typo	прибрах рпането	Прибрах прането.	
+bg-typo-test074	bg	typo	стаята е светла и проторна	Стаята е светла и просторна.	
+bg-typo-test075	bg	typo	портфейлът е в джба ми	Портфейлът е в джоба ми.	
+bg-typo-test076	bg	typo	хайде да вървм	Хайде да вървим.	
+bg-typo-test077	bg	typo	дай ми минтка	Дай ми минутка.	
+bg-typo-test078	bg	typo	съжалявам за закъсненито	Съжалявам за закъснението.	
+bg-typo-test079	bg	typo	цял следбоед работих	Цял следобед работих.	
+bg-typo-test080	bg	typo	момичето рисува картна	Момичето рисува картина.	
+bg-typo-test081	bg	typo	внимавай със стълбте	Внимавай със стълбите.	
+bg-typo-test082	bg	typo	пожелавам ти успхе	Пожелавам ти успех.	
+bg-correct-test001	bg	correct	Утре имаме среща с Мартин и Георги в 10 часа.	Утре имаме среща с Мартин и Георги в 10 часа.	
+bg-correct-test002	bg	correct	Можеш да видиш програмата на www.example.bg/program.	Можеш да видиш програмата на www.example.bg/program.	
+bg-correct-test003	bg	correct	Билетът за Бургас струва 24 лева.	Билетът за Бургас струва 24 лева.	
+bg-correct-test004	bg	correct	През уикенда ще ходим на Витоша.	През уикенда ще ходим на Витоша.	
+bg-correct-test005	bg	correct	Гледах нов сериал в Нетфликс снощи.	Гледах нов сериал в Нетфликс снощи.	
+bg-correct-test006	bg	correct	Паролата за уайфая е написана на хладилника.	Паролата за уайфая е написана на хладилника.	
+bg-correct-test007	bg	correct	Среща в Zoom в 15:30 ч.	Среща в Zoom в 15:30 ч.	
+bg-correct-test008	bg	correct	Казва се Радослав, но всички го наричат Радо.	Казва се Радослав, но всички го наричат Радо.	
+bg-correct-test009	bg	correct	Поръчах пица от Домино и тя пристигна за двайсет минути.	Поръчах пица от Домино и тя пристигна за двайсет минути.	
+bg-correct-test010	bg	correct	Къде е най-близкият банкомат?	Къде е най-близкият банкомат?	
+bg-correct-test011	bg	correct	Кафенето на ъгъла е отворено до 22 часа.	Кафенето на ъгъла е отворено до 22 часа.	
+bg-correct-test012	bg	correct	Моят номер е 0888 123 456.	Моят номер е 0888 123 456.	
+bg-correct-test013	bg	correct	Сестра ми учи в Лайпциг от две години.	Сестра ми учи в Лайпциг от две години.	
+bg-correct-test014	bg	correct	Трябва да платим тока до 15-о число.	Трябва да платим тока до 15-о число.	
+bg-correct-test015	bg	correct	Мария и Димитър се женят през септември.	Мария и Димитър се женят през септември.	
+bg-correct-test016	bg	correct	Ще хапнем нещо в McDonald's след филма.	Ще хапнем нещо в McDonald's след филма.	
+bg-correct-test017	bg	correct	Файлът е в Google Drive, ще ти пратя линка.	Файлът е в Google Drive, ще ти пратя линка.	
+bg-correct-test018	bg	correct	Хайде да пием по една бира в петък вечер.	Хайде да пием по една бира в петък вечер.	
+bg-correct-test019	bg	correct	Предпочитам да пътувам с автобус, а не със самолет.	Предпочитам да пътувам с автобус, а не със самолет.	
+bg-correct-test020	bg	correct	Родителите ми живеят във Варна.	Родителите ми живеят във Варна.	
+bg-correct-test021	bg	correct	Тази пролет ще засадим домати и краставици.	Тази пролет ще засадим домати и краставици.	
+bg-correct-test022	bg	correct	Тримата заедно построихме колибата.	Тримата заедно построихме колибата.	
+bg-correct-test023	bg	correct	Семейството ни обича да ходи по планина.	Семейството ни обича да ходи по планина.	
+bg-correct-test024	bg	correct	Той е програмист във Vivacom.	Той е програмист във Vivacom.	
+bg-correct-test025	bg	correct	Ела на гости в неделя, ще правя баница.	Ела на гости в неделя, ще правя баница.	
+bg-correct-test026	bg	correct	Хотелът е на пет минути от плажа.	Хотелът е на пет минути от плажа.	
+bg-correct-test027	bg	correct	Сладоледът в тази сладкарница е невероятен.	Сладоледът в тази сладкарница е невероятен.	
+bg-correct-test028	bg	correct	Закъснявам, защото има задръстване.	Закъснявам, защото има задръстване.	
+bg-correct-test029	bg	correct	Днес е 12 октомври.	Днес е 12 октомври.	
+bg-correct-test030	bg	correct	Ще се обадя на Тошко утре сутринта.	Ще се обадя на Тошко утре сутринта.	
+bg-correct-test031	bg	correct	Този проект трябва да е готов до края на месеца.	Този проект трябва да е готов до края на месеца.	
+bg-correct-test032	bg	correct	Заедно ще минем през Велико Търново.	Заедно ще минем през Велико Търново.	
+bg-correct-test033	bg	correct	Пощата на Георги е georgi@example.org.	Пощата на Георги е georgi@example.org.	
+bg-correct-test034	bg	correct	Споделих снимките в Гугъл Фото.	Споделих снимките в Гугъл Фото.	
+bg-correct-test035	bg	correct	Преди месец започнах курс по йога.	Преди месец започнах курс по йога.	
+bg-correct-test036	bg	correct	Тази вечер вечеряме при Ники.	Тази вечер вечеряме при Ники.	
+bg-correct-test037	bg	correct	Пътят през прохода е затворен заради снега.	Пътят през прохода е затворен заради снега.	
+bg-correct-test038	bg	correct	Моят шеф се казва господин Стоянов.	Моят шеф се казва господин Стоянов.	
+bg-correct-test039	bg	correct	Бабата ми направи вкусна мусака.	Бабата ми направи вкусна мусака.	
+bg-correct-test040	bg	correct	Бих искал да резервирам маса за четирима.	Бих искал да резервирам маса за четирима.	
+bg-correct-test041	bg	correct	След лекцията отидохме на кафе.	След лекцията отидохме на кафе.	
+bg-correct-test042	bg	correct	Любимият ми цвят е синият.	Любимият ми цвят е синият.	
+bg-correct-test043	bg	correct	Утре е рожденият ден на Весела.	Утре е рожденият ден на Весела.	
+bg-correct-test044	bg	correct	Ще пътуваме с Flixbus до Букурещ.	Ще пътуваме с Flixbus до Букурещ.	
+bg-correct-test045	bg	correct	Вътре в кутията има подарък.	Вътре в кутията има подарък.	
+bg-mixed-test001	bg	mixed	утре имаме team meeting в десет часа	Утре имаме team meeting в десет часа.	team meeting
+bg-mixed-test002	bg	mixed	в менюто има fish and chips и бира	В менюто има fish and chips и бира.	fish and chips
+bg-mixed-test003	bg	mixed	пратих ти файла, please check it, и ми кажи	Пратих ти файла, please check it, и ми кажи.	please check it
+bg-mixed-test004	bg	mixed	на табелата пишеше no parking	На табелата пишеше no parking.	no parking
+bg-mixed-test005	bg	mixed	колегата ми ме попита what's up	Колегата ми ме попита what's up.	what's up
+bg-mixed-test006	bg	mixed	поканата беше за black tie event	Поканата беше за black tie event.	black tie event
+bg-mixed-test007	bg	mixed	цитатът е carpe diem, момчета	Цитатът е carpe diem, момчета.	carpe diem
+bg-mixed-test008	bg	mixed	сервитьорът каза buon appetito	Сервитьорът каза buon appetito.	buon appetito
+bg-mixed-test009	bg	mixed	в кафенето предлагат cold brew и чай	В кафенето предлагат cold brew и чай.	cold brew
+bg-mixed-test010	bg	mixed	клиентът поиска full refund веднага	Клиентът поиска full refund веднага.	full refund
+bg-mixed-test011	bg	mixed	това е my favorite song на брат ми	Това е my favorite song на брат ми.	my favorite song
+bg-mixed-test012	bg	mixed	моля те, send me the details утре	Моля те, send me the details утре.	send me the details
+bg-mixed-test013	bg	mixed	в хотела има free wifi	В хотела има free wifi.	free wifi
+bg-mixed-test014	bg	mixed	трябва да напавим quick check	Трябва да направим quick check.	quick check
+bg-mixed-test015	bg	mixed	заповдай, make yourself at home	Заповядай, make yourself at home.	make yourself at home
+bg-mixed-test016	bg	mixed	колегите ни посрещнха с welcome drink	Колегите ни посрещнаха с welcome drink.	welcome drink
+bg-mixed-test017	bg	mixed	пртаих отговора с reply all по грешка	Пратих отговора с reply all по грешка.	reply all
+en-typo-test001	en	typo	Can you send me the adress again	Can you send me the address again?	
+en-typo-test002	en	typo	the meeting starts at ten, so dont be late	The meeting starts at ten, so don't be late.	
+en-typo-test003	en	typo	thanks for the quick reponse	Thanks for the quick response.	
+en-typo-test004	en	typo	i think we shuold leave before the rain starts	I think we should leave before the rain starts.	
+en-typo-test005	en	typo	what time does the store clsoe today	What time does the store close today?	
+en-typo-test006	en	typo	the new phone is realy fast	The new phone is really fast.	
+en-typo-test007	en	typo	my flihgt was delayed by two hours	My flight was delayed by two hours.	
+en-typo-test008	en	typo	i will be working from home tomorow	I will be working from home tomorrow.	
+en-typo-test009	en	typo	Do you know a good restaurnat near the station?	Do you know a good restaurant near the station?	
+en-typo-test010	en	typo	we are lookign for a new apartment	We are looking for a new apartment.	
+en-typo-test011	en	typo	i havent seen him since last week	I haven't seen him since last week.	
+en-typo-test012	en	typo	i left my keys on the tabel	I left my keys on the table.	
+en-typo-test013	en	typo	did you finsh the homework	Did you finish the homework?	
+en-typo-test014	en	typo	Please call me when you arrvie	Please call me when you arrive.	
+en-typo-test015	en	typo	he is alwasy late	He is always late.	
+en-typo-test016	en	typo	what do you wnat for lunch	What do you want for lunch?	
+en-typo-test017	en	typo	the doctor said it was nothng serious	The doctor said it was nothing serious.	
+en-typo-test018	en	typo	where did you put the scisors	Where did you put the scissors?	
+en-typo-test019	en	typo	i totaly forgot about the party	I totally forgot about the party.	
+en-typo-test020	en	typo	the shop opens at nine and clses at six	The shop opens at nine and closes at six.	
+en-typo-test021	en	typo	i think teh store is closed	I think the store is closed.	
+en-typo-test022	en	typo	bread adn butter, please	Bread and butter, please.	
+en-typo-test023	en	typo	let's meet at hte park	Let's meet at the park.	
+en-typo-test024	en	typo	He told me taht he was tired.	He told me that he was tired.	
+en-typo-test025	en	typo	we jsut got home	We just got home.	
+en-typo-test026	en	typo	wiht pleasure	With pleasure.	
+en-typo-test027	en	typo	my sister lives in a smal town	My sister lives in a small town.	
+en-typo-test028	en	typo	we couldnt find the remote	We couldn't find the remote.	
+en-typo-test029	en	typo	i wnat to go home	I want to go home.	
+en-typo-test030	en	typo	all the tickets are sold ot	All the tickets are sold out.	
+en-typo-test031	en	typo	it was a long drvie home	It was a long drive home.	
+en-typo-test032	en	typo	the movie starts in ten minuts	The movie starts in ten minutes.	
+en-typo-test033	en	typo	i thik he is right	I think he is right.	
+en-typo-test034	en	typo	thre was no one at home	There was no one at home.	
+en-typo-test035	en	typo	I sent you an emial this morning.	I sent you an email this morning.	
+en-typo-test036	en	typo	the bus is alredy here	The bus is already here.	
+en-typo-test037	en	typo	he works at a bank downtwon	He works at a bank downtown.	
+en-typo-test038	en	typo	i hate waitng in line	I hate waiting in line.	
+en-typo-test039	en	typo	the keys are on the kitchn counter	The keys are on the kitchen counter.	
+en-typo-test040	en	typo	i dont thnk that is true	I don't think that is true.	
+en-typo-test041	en	typo	she wrote me a leter	She wrote me a letter.	
+en-typo-test042	en	typo	who is that guy ovre there	Who is that guy over there?	
+en-typo-test043	en	typo	there are too many peopel here	There are too many people here.	
+en-typo-test044	en	typo	the deadlien is tomorrow	The deadline is tomorrow.	
+en-typo-test045	en	typo	i am so tierd today	I am so tired today.	
+en-typo-test046	en	typo	tell him i said helo	Tell him I said hello.	
+en-typo-test047	en	typo	The coffee is too hto.	The coffee is too hot.	
+en-typo-test048	en	typo	we mised the last bus	We missed the last bus.	
+en-typo-test049	en	typo	my neighbor is verry kind	My neighbor is very kind.	
+en-typo-test050	en	typo	i will pick up the kids at fiev	I will pick up the kids at five.	
+en-typo-test051	en	typo	plese close the window	Please close the window.	
+en-typo-test052	en	typo	she has a bueatiful voice	She has a beautiful voice.	
+en-typo-test053	en	typo	i dont like spicey food	I don't like spicy food.	
+en-typo-test054	en	typo	the road was closd	The road was closed.	
+en-typo-test055	en	typo	my uncle is a pilto	My uncle is a pilot.	
+en-typo-test056	en	typo	just checking if you got my mesage	Just checking if you got my message.	
+en-typo-test057	en	typo	he gvae me a lift	He gave me a lift.	
+en-typo-test058	en	typo	i coudnt believe it	I couldn't believe it.	
+en-typo-test059	en	typo	it's a pitty you can't come	It's a pity you can't come.	
+en-typo-test060	en	typo	i forgto my umbrella	I forgot my umbrella.	
+en-typo-test061	en	typo	we sat by the rivre	We sat by the river.	
+en-typo-test062	en	typo	She is learing to drive.	She is learning to drive.	
+en-typo-test063	en	typo	that's a good idae	That's a good idea.	
+en-typo-test064	en	typo	i left a messge for you	I left a message for you.	
+en-typo-test065	en	typo	the price is too higt	The price is too high.	
+en-typo-test066	en	typo	i got a new jacet	I got a new jacket.	
+en-typo-test067	en	typo	it's gettng colder	It's getting colder.	
+en-typo-test068	en	typo	I went to the gym ths morning.	I went to the gym this morning.	
+en-typo-test069	en	typo	she isnt home yet	She isn't home yet.	
+en-typo-test070	en	typo	he spoek very quietly	He spoke very quietly.	
+en-typo-test071	en	typo	we arived at noon	We arrived at noon.	
+en-typo-test072	en	typo	the pasword is wrong	The password is wrong.	
+en-typo-test073	en	typo	thanks agian for everything	Thanks again for everything.	
+en-correct-test001	en	correct	I bought an iPhone 15 and a pair of AirPods yesterday.	I bought an iPhone 15 and a pair of AirPods yesterday.	
+en-correct-test002	en	correct	The invoice number is INV-20431 and it is due on the 15th.	The invoice number is INV-20431 and it is due on the 15th.	
+en-correct-test003	en	correct	I watched three episodes of Severance last night.	I watched three episodes of Severance last night.	
+en-correct-test004	en	correct	The kids loved the trip to Legoland.	The kids loved the trip to Legoland.	
+en-correct-test005	en	correct	Her name is Aoife, and it's pronounced like Eefa.	Her name is Aoife, and it's pronounced like Eefa.	
+en-correct-test006	en	correct	The flight to Reykjavik leaves at 06:40.	The flight to Reykjavik leaves at 06:40.	
+en-correct-test007	en	correct	My cousin Siobhan is moving to Dublin in March.	My cousin Siobhan is moving to Dublin in March.	
+en-correct-test008	en	correct	I've never tried sushi before.	I've never tried sushi before.	
+en-correct-test009	en	correct	She's reading a novel by Haruki Murakami.	She's reading a novel by Haruki Murakami.	
+en-correct-test010	en	correct	Thanks for the Dropbox link; I'll look at it tonight.	Thanks for the Dropbox link; I'll look at it tonight.	
+en-correct-test011	en	correct	I'll be at the gym until 6.	I'll be at the gym until 6.	
+en-correct-test012	en	correct	The password reset email came from noreply@bank-example.com.	The password reset email came from noreply@bank-example.com.	
+en-correct-test013	en	correct	Our team uses Slack and Jira every day.	Our team uses Slack and Jira every day.	
+en-correct-test014	en	correct	You can find the recipe on www.example.com/recipes.	You can find the recipe on www.example.com/recipes.	
+en-correct-test015	en	correct	The film premiered at Cannes in May.	The film premiered at Cannes in May.	
+en-correct-test016	en	correct	We met in Kraków at a conference about robotics.	We met in Kraków at a conference about robotics.	
+en-correct-test017	en	correct	The Wi-Fi in the hotel was slow.	The Wi-Fi in the hotel was slow.	
+en-correct-test018	en	correct	I'm learning to play the ukulele.	I'm learning to play the ukulele.	
+en-correct-test019	en	correct	They adopted a golden retriever called Biscuit.	They adopted a golden retriever called Biscuit.	
+en-correct-test020	en	correct	My phone number changed last month.	My phone number changed last month.	
+en-correct-test021	en	correct	We watched the sunset from the balcony.	We watched the sunset from the balcony.	
+en-correct-test022	en	correct	It's been a long week, but we made it.	It's been a long week, but we made it.	
+en-correct-test023	en	correct	He said he'd call me back in an hour.	He said he'd call me back in an hour.	
+en-correct-test024	en	correct	My laptop is a ThinkPad from 2019.	My laptop is a ThinkPad from 2019.	
+en-correct-test025	en	correct	I just finished chapter 12 of the book.	I just finished chapter 12 of the book.	
+en-correct-test026	en	correct	She asked me to water the plants while she is away.	She asked me to water the plants while she is away.	
+en-correct-test027	en	correct	The parking costs 4 euros per hour.	The parking costs 4 euros per hour.	
+en-correct-test028	en	correct	The sauna in the new spa is amazing.	The sauna in the new spa is amazing.	
+en-correct-test029	en	correct	Please sign the form and send it back to hr@example.net.	Please sign the form and send it back to hr@example.net.	
+en-correct-test030	en	correct	The hoodie comes in black, grey and navy.	The hoodie comes in black, grey and navy.	
+en-correct-test031	en	correct	It's 20 degrees in Madrid today.	It's 20 degrees in Madrid today.	
+en-correct-test032	en	correct	I'm going to the supermarket; do you need anything?	I'm going to the supermarket; do you need anything?	
+en-correct-test033	en	correct	The wifi router is next to the TV.	The wifi router is next to the TV.	
+en-correct-test034	en	correct	We watched the match at O'Brien's pub.	We watched the match at O'Brien's pub.	
+en-correct-test035	en	correct	What time is the check-in?	What time is the check-in?	
+en-correct-test036	en	correct	We had pasta carbonara for dinner.	We had pasta carbonara for dinner.	
+en-correct-test037	en	correct	My brother-in-law lives in Cardiff.	My brother-in-law lives in Cardiff.	
+en-correct-test038	en	correct	I'll text you when I'm outside.	I'll text you when I'm outside.	
+en-correct-test039	en	correct	She booked a spa day at the Hilton.	She booked a spa day at the Hilton.	
+en-correct-test040	en	correct	I can't find my AirTag anywhere.	I can't find my AirTag anywhere.	
+en-correct-test041	en	correct	There's a new bakery on Elm Street.	There's a new bakery on Elm Street.	
+en-mixed-test001	en	mixed	she greeted everyone with a cheerful bonjour mes amis	She greeted everyone with a cheerful bonjour mes amis.	bonjour mes amis
+en-mixed-test002	en	mixed	he whispered ich liebe dich and smiled	He whispered ich liebe dich and smiled.	ich liebe dich
+en-mixed-test003	en	mixed	we ended the night with a round of sake and a loud kampai	We ended the night with a round of sake and a loud kampai.	kampai
+en-mixed-test004	en	mixed	the sign said cuidado piso mojado	The sign said cuidado piso mojado.	cuidado piso mojado
+en-mixed-test005	en	mixed	the menu has a lot of plats du jour	The menu has a lot of plats du jour.	plats du jour
+en-mixed-test006	en	mixed	my friend moved to Berlin and now says servus to everyone	My friend moved to Berlin and now says servus to everyone.	servus
+en-mixed-test007	en	mixed	the kids shouted ciao ciao from the window	The kids shouted ciao ciao from the window.	ciao ciao
+en-mixed-test008	en	mixed	the card said честит рожден ден in big letters	The card said честит рожден ден in big letters.	честит рожден ден
+en-mixed-test009	en	mixed	we learned the word здравей on the first day	We learned the word здравей on the first day.	здравей
+en-mixed-test010	en	mixed	the waiter said buon appetito and then brought the wnie	The waiter said buon appetito and then brought the wine.	buon appetito
+en-mixed-test011	en	mixed	we sudied the phrase carpe diem togehter	We studied the phrase carpe diem together.	carpe diem
+en-mixed-test012	en	mixed	the recipe calls for a pinch of fleur de sel	The recipe calls for a pinch of fleur de sel.	fleur de sel
+en-mixed-test013	en	mixed	she shouted allez allez at the runners	She shouted allez allez at the runners.	allez allez
+en-mixed-test014	en	mixed	the hotel sign said willkommen to all guests	The hotel sign said willkommen to all guests.	willkommen
+en-mixed-test015	en	mixed	the dish is called pad thai and it is verry spicy	The dish is called pad thai and it is very spicy.	pad thai
+en-mixed-test016	en	mixed	they greeted us with aloha and a flower necklace	They greeted us with aloha and a flower necklace.	aloha
+en-mixed-test017	en	mixed	we ordered tapas and some vino tinto	We ordered tapas and some vino tinto.	vino tinto
+en-mixed-test018	en	mixed	she is a real dolce vita person	She is a real dolce vita person.	dolce vita
+en-mixed-test019	en	mixed	our guide said yalla let's go	Our guide said yalla let's go.	yalla
+en-mixed-test020	en	mixed	there was a sign saying achtung baustelle	There was a sign saying achtung baustelle.	achtung baustelle
+en-mixed-test021	en	mixed	my dad calls everyone mon ami	My dad calls everyone mon ami.	mon ami
+en-mixed-test022	en	mixed	the whole team shouted banzai at the end	The whole team shouted banzai at the end.	banzai
+en-mixed-test023	en	mixed	i said arigato to the taxi driver	I said arigato to the taxi driver.	arigato

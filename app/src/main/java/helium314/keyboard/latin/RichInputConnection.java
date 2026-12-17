@@ -795,6 +795,31 @@ public final class RichInputConnection implements PrivateCommandPerformer {
         mExpectedSelEnd = 0;
     }
 
+    /**
+     * Replaces the {@code length} characters before the cursor by {@code text} as ONE edit of the editor (the characters are selected and the
+     * text is committed over them in a batch, so that one undo gives the old text back) and leaves the cursor after the new text. Refused
+     * (false, nothing changed) when there is no connection, a selection, an unknown cursor position or fewer than {@code length} characters
+     * before the cursor, and when the editor answers false to any step (ending the composing, selecting, committing): the original selection
+     * (the cursor where it was) is then put back, so that the old text is neither left selected nor replaced by the next key. The answers of
+     * beginBatchEdit and endBatchEdit are not checked: they say whether the editor supports batches, not whether an edit was made. The text
+     * cache is read again from the editor.
+     */
+    public boolean replaceBeforeCursor(final int length, final CharSequence text) {
+        mIC = mParent.getCurrentInputConnection();
+        if (!isConnected() || length < 0 || mExpectedSelStart == INVALID_CURSOR_POSITION || mExpectedSelStart != mExpectedSelEnd
+                || length > mExpectedSelStart) return false;
+        final int end = mExpectedSelStart;
+        mIC.beginBatchEdit();
+        final boolean replaced = mIC.finishComposingText() && mIC.setSelection(end - length, end) && mIC.commitText(text, 1);
+        if (!replaced) mIC.setSelection(end, end); // fail closed: the old text stays where it was, with the cursor after it
+        mIC.endBatchEdit();
+        mComposingText.setLength(0);
+        mExpectedSelStart = replaced ? end - length + text.length() : end;
+        mExpectedSelEnd = mExpectedSelStart;
+        reloadTextCache();
+        return replaced;
+    }
+
     public void selectWord(final SpacingAndPunctuations spacingAndPunctuations, final String script) {
         if (!isConnected()) return;
         if (mExpectedSelStart != mExpectedSelEnd) { // already something selected

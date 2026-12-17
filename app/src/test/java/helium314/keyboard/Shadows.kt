@@ -141,6 +141,12 @@ class ShadowInputMethodService {
         /** Run first by setSelection and by commitText: a test makes the field fail at that call (nothing changed yet). */
         var beforeSetSelection: ((Int, Int) -> Unit)? = null
         var beforeCommitText: ((CharSequence) -> Unit)? = null
+        /** false: the editor answers false and changes nothing (setSelection / commitText) */
+        var setSelectionAccepted = true
+        var commitTextAccepted = true
+        var finishComposingAccepted = true
+        /** Not null: the editor gives at most this many characters before the cursor, the last ones (a short read). */
+        var textBeforeCursorLimit: Int? = null
         var text = ""
         var selectionStart = 0
         var selectionEnd = 0
@@ -200,6 +206,10 @@ class ShadowInputMethodService {
             textChanges.clear()
             beforeSetSelection = null
             beforeCommitText = null
+            setSelectionAccepted = true
+            commitTextAccepted = true
+            finishComposingAccepted = true
+            textBeforeCursorLimit = null
             text = ""
             selectionStart = 0
             selectionEnd = 0
@@ -264,7 +274,11 @@ class ShadowInputMethodService {
     private val ic = object : InputConnection {
         // pretty clear (though this may be slow depending on the editor)
         // bad return value here is likely the cause for that weird bug improved/fixed by fixIncorrectLength
-        override fun getTextBeforeCursor(p0: Int, p1: Int): CharSequence { textReads++; return (if (cursorReadsOrdered) text.substring(0, minOf(selectionStart, selectionEnd)) else textBeforeCursor).take(p0) }
+        override fun getTextBeforeCursor(p0: Int, p1: Int): CharSequence {
+            textReads++
+            val before = (if (cursorReadsOrdered) text.substring(0, minOf(selectionStart, selectionEnd)) else textBeforeCursor)
+            return textBeforeCursorLimit?.let { before.takeLast(minOf(it, p0)) } ?: before.take(p0)
+        }
         // pretty clear (though this may be slow depending on the editor)
         override fun getTextAfterCursor(p0: Int, p1: Int): CharSequence { textReads++; return (if (cursorReadsOrdered) text.substring(maxOf(selectionStart, selectionEnd)) else textAfterCursor).take(p0) }
         // pretty clear
@@ -310,13 +324,15 @@ class ShadowInputMethodService {
         }
         // sets composing text empty, but doesn't change actual text
         override fun finishComposingText(): Boolean {
+            if (!finishComposingAccepted) return false // the editor refuses
             composingStart = -1
             composingEnd = -1
-            return true // always true
+            return true
         }
         // as per documentation: "This behaves like calling setComposingText(text, newCursorPosition) then finishComposingText()"
         override fun commitText(p0: CharSequence, p1: Int): Boolean {
             beforeCommitText?.invoke(p0)
+            if (!commitTextAccepted) return false // the editor refuses: nothing changes
             textChanges.add("commitText")
             composing(p0, p1)
             finishComposingText()
@@ -342,6 +358,7 @@ class ShadowInputMethodService {
         }
         override fun setSelection(p0: Int, p1: Int): Boolean {
             beforeSetSelection?.invoke(p0, p1)
+            if (!setSelectionAccepted) return false // the editor refuses: the selection stays
             selectionStart = p0
             selectionEnd = p1
             return true

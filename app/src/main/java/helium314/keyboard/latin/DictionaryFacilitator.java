@@ -169,6 +169,15 @@ public interface DictionaryFacilitator {
         return null;
     }
 
+    /**
+     * Refine (RefineAction): the frequency (0..255) of the word, spelled exactly so, in the main dictionaries of the active languages (the
+     * highest of them), or {@link Dictionary#NOT_A_PROBABILITY} when there is none, when a main dictionary is not loaded or for a facilitator
+     * that does not offer it. The learned and personal words are never read here.
+     */
+    default int getMainFrequency(final String word) {
+        return Dictionary.NOT_A_PROBABILITY;
+    }
+
     void clearUserHistoryDictionary(final Context context);
 
     String dump(final Context context);

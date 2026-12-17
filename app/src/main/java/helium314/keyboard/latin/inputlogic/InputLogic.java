@@ -61,6 +61,7 @@ import helium314.keyboard.latin.privacy.CommitKey;
 import helium314.keyboard.latin.privacy.SelfDestruct;
 import helium314.keyboard.latin.privacy.TriggerMatcher;
 import helium314.keyboard.latin.privacy.WordCheck;
+import helium314.keyboard.latin.refine.RefineAction;
 import helium314.keyboard.latin.settings.SettingsValues;
 import helium314.keyboard.latin.settings.SpacingAndPunctuations;
 import helium314.keyboard.latin.suggestions.SuggestionStripViewAccessor;
@@ -764,6 +765,24 @@ public final class InputLogic {
                 inputTransaction.requireShiftUpdate(InputTransaction.SHIFT_UPDATE_NOW);
                 inputTransaction.setRequiresUpdateSuggestions();
                 break;
+            case KeyCode.REFINE: {
+                // the text before the cursor is replaced as one edit; the word being typed is finished, not learned (RefineAction)
+                mConnection.finishComposingText();
+                resetComposingState(true /* alsoResetLastComposedWord */);
+                final RefineAction.Result refined = RefineAction.perform(mConnection, mDictionaryFacilitator, sv);
+                mSpaceState = SpaceState.NONE;
+                if (refined == RefineAction.Result.CHANGED) {
+                    mEnteredText = null;
+                    inputTransaction.setDidAffectContents();
+                    inputTransaction.requireShiftUpdate(InputTransaction.SHIFT_UPDATE_NOW);
+                } else if (refined == RefineAction.Result.UNCHANGED) {
+                    KeyboardSwitcher.getInstance().showToast(mLatinIME.getString(helium314.keyboard.latin.R.string.refine_nothing), true);
+                } else if (refined == RefineAction.Result.UNSUPPORTED) {
+                    KeyboardSwitcher.getInstance().showToast(mLatinIME.getString(helium314.keyboard.latin.R.string.refine_languages), true);
+                }
+                inputTransaction.setRequiresUpdateSuggestions();
+                break;
+            }
             case KeyCode.CLIPBOARD_SELECT_WORD:
                 mConnection.selectWord(sv.mSpacingAndPunctuations, currentKeyboardScript);
                 break;

@@ -602,6 +602,11 @@ class DictionaryFacilitatorImpl @JvmOverloads constructor(
         return mains.any { it!!.isValidWord(word) }
     }
 
+    override fun getMainFrequency(word: String): Int =
+        if (word.isEmpty() || isBlacklisted(word)) Dictionary.NOT_A_PROBABILITY // a word the user removed is no correction
+        else dictionaryGroups.maxOfOrNull { it.getDict(Dictionary.TYPE_MAIN)?.takeIf { d -> d.isInitialized }?.getFrequency(word) ?: Dictionary.NOT_A_PROBABILITY }
+            ?: Dictionary.NOT_A_PROBABILITY
+
     /** The same rule as the suggestions ([userWordsAllowed]); asked again after the read, because a lock may come in between. */
     override fun userWordsForVoice(settingsValuesForSuggestion: SettingsValuesForSuggestion): List<String>? {
         if (!userWordsAllowed(settingsValuesForSuggestion)) return null
