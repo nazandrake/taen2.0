@@ -86,8 +86,11 @@ class ShadowRealKeyboardSwitcher {
     fun getCurrentKeyboardScript(): String = RichInputMethodManager.getInstance().currentSubtype.locale.script()
     @Implementation
     fun getKeyboard(): Keyboard = keyboard()
+    @Implementation
+    fun showToast(text: String, briefToast: Boolean) { toasts.add(text) } // no view to show it on: recorded
 
     companion object {
+        val toasts = ArrayList<String>()
         lateinit var ime: LatinIME
         private var cached: Pair<String, Keyboard>? = null
 

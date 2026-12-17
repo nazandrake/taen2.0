@@ -1,0 +1,85 @@
+id	lang	input	expected
+bg01	bg	здравей, как си? утре ще се видим ли в 5 часа	Здравей, как си? Утре ще се видим ли в 5 часа?
+bg02	bg	Не знам дали ше успея да дойда довечера зашото имам много работа	Не знам дали ще успея да дойда довечера, защото имам много работа.
+bg03	bg	Купих хляб мляко и яйца от магазина	Купих хляб, мляко и яйца от магазина.
+bg04	bg	кде си сега ? чакам те пред входа	Къде си сега? Чакам те пред входа.
+bg05	bg	Благодаря ти много за помощта вчера беше много полезна	Благодаря ти много за помощта, вчера беше много полезна.
+bg06	bg	Той каза че ще дойде утре cутринта	Той каза, че ще дойде утре сутринта.
+bg07	bg	Mоля те изпрати ми адреса на ресторанта	Моля те, изпрати ми адреса на ресторанта.
+bg08	bg	Днес времето е много хубаво и реших да изляза на разходка в парка	Днес времето е много хубаво и реших да изляза на разходка в парка.
+bg09	bg	Ние сме на път и ще стигнем след около час моля те не се притеснявай	Ние сме на път и ще стигнем след около час. Моля те, не се притеснявай.
+bg10	bg	Мама ми каза че срещата е отмнена	Мама ми каза, че срещата е отменена.
+bg11	bg	дали можеш да ми заемеш 20 лева до петък	Дали можеш да ми заемеш 20 лева до петък?
+bg12	bg	Лекарят ми предписа нови лекарства но не ми помагат	Лекарят ми предписа нови лекарства, но не ми помагат.
+bg13	bg	Съжалявам че закъснях, трафика беше ужасен	Съжалявам, че закъснях. Трафикът беше ужасен.
+bg14	bg	утре имам изпит по матемтика и още не сам учил нищо	Утре имам изпит по математика и още не съм учил нищо.
+bg15	bg	какво ще правим на уикенда	Какво ще правим на уикенда?
+bg16	bg	Той е мой най добър приятел от детството ни	Той е мой най-добър приятел от детството ни.
+bg17	bg	ако имаш време обади ми се довечера	Ако имаш време, обади ми се довечера.
+bg18	bg	билетите за концерта са вече изчерпани за съжаление	Билетите за концерта са вече изчерпани, за съжаление.
+bg19	bg	Искам да порчам две пици с гъби и един сок	Искам да поръчам две пици с гъби и един сок.
+bg20	bg	колегата ми е болен и няма да дойде на работа днес	Колегата ми е болен и няма да дойде на работа днес.
+bg21	bg	Моля потвърдете получаванто на този имейл до края на седмицата	Моля, потвърдете получаването на този имейл до края на седмицата.
+bg22	bg	Видях те вчера в центара но не успях да те повикам	Видях те вчера в центъра, но не успях да те повикам.
+bg23	bg	Много ми се иска да дойда но имам друг ангажимнет	Много ми се иска да дойда, но имам друг ангажимент.
+bg24	bg	къде мога да намеря добра аптека наблизо	Къде мога да намеря добра аптека наблизо?
+bg25	bg	Aз ще бъда там в осем часа	Аз ще бъда там в осем часа.
+bg26	bg	Телефона ми е изключен затова не вдигах	Телефонът ми е изключен, затова не вдигах.
+bg27	bg	ще пътуваме до варна през август с колата	Ще пътуваме до Варна през август с колата.
+bg28	bg	не мога да повярвам че вече е декемри	Не мога да повярвам, че вече е декември.
+bg29	bg	Дъщеря ми започна училише тази година и е много щастлива	Дъщеря ми започна училище тази година и е много щастлива.
+bg30	bg	Заедно с Mария ще дойдем в събота	Заедно с Мария ще дойдем в събота.
+en01	en	i cant make it tomorow, sorry	I can't make it tomorrow, sorry.
+en02	en	Can you send me the adress of the restaurant	Can you send me the address of the restaurant?
+en03	en	we are on our way and will be there in about ten minutes	We are on our way and will be there in about ten minutes.
+en04	en	thanks for your help yesterday it was realy usefull	Thanks for your help yesterday, it was really useful.
+en05	en	Their going to arrive at nine oclock	They're going to arrive at nine o'clock.
+en06	en	I bought bread milk and eggs from the store	I bought bread, milk and eggs from the store.
+en07	en	wich train should I take to the airport	Which train should I take to the airport?
+en08	en	Please confirm you recieved this email by friday	Please confirm you received this email by Friday.
+en09	en	Im sorry I was late the traffic was terible	I'm sorry I was late, the traffic was terrible.
+en10	en	do you want to grab lunch tomorow	Do you want to grab lunch tomorrow?
+en11	en	She sad that she would call me back but she never did	She said that she would call me back, but she never did.
+en12	en	my phone is off so i didnt see your message	My phone is off, so I didn't see your message.
+en13	en	Could you please let me no when the meeting starts	Could you please let me know when the meeting starts?
+en14	en	The wether is nice today so I decided to go for a walk in the park	The weather is nice today, so I decided to go for a walk in the park.
+en15	en	I have an exam tomorrow and I havent studied anything	I have an exam tomorrow, and I haven't studied anything.
+en16	en	He is my best freind since childhood	He is my best friend since childhood.
+en17	en	if you have time call me tonight	If you have time, call me tonight.
+en18	en	The tickets for the concert are sold out unfortunately	The tickets for the concert are sold out, unfortunately.
+en19	en	I wold like to order two pizzas with mushrooms and one juice	I would like to order two pizzas with mushrooms and one juice.
+en20	en	My colleague is sick and wont come to work today	My colleague is sick and won't come to work today.
+en21	en	Where can I find a good pharmacy nearby	Where can I find a good pharmacy nearby?
+en22	en	I saw you yesterday downtown but I couldnt call you	I saw you yesterday downtown, but I couldn't call you.
+en23	en	I would love to come but I have another apointment	I would love to come, but I have another appointment.
+en24	en	We are traveling to Berlin in august by car	We are traveling to Berlin in August by car.
+en25	en	I cant believe its already december	I can't believe it's already December.
+en26	en	My daughter started school this year and she is very hapy	My daughter started school this year, and she is very happy.
+en27	en	Mary and me will come on saturday	Mary and I will come on Saturday.
+en28	en	Could you send me the report befor noon?	Could you send me the report before noon?
+en29	en	Their is a problem with the printer on the second floor	There is a problem with the printer on the second floor.
+en30	en	Thank you for the invitation, we would be happy to atend	Thank you for the invitation, we would be happy to attend.
+nbg01	bg	Иванчо и Стефка отидоха на екскурзия до Рилския манастир.	Иванчо и Стефка отидоха на екскурзия до Рилския манастир.
+nbg02	bg	Купих си нов айфон и калъфка за него.	Купих си нов айфон и калъфка за него.
+nbg03	bg	Утре ще гледаме Нетфликс заедно.	Утре ще гледаме Нетфликс заедно.
+nbg04	bg	Колегата Пенчо ми изпрати имейл с договора.	Колегата Пенчо ми изпрати имейл с договора.
+nbg05	bg	Ходихме на сушиджийница в центъра на Бургас.	Ходихме на сушиджийница в центъра на Бургас.
+nbg06	bg	Моят чичо Радослав живее във Видин.	Моят чичо Радослав живее във Видин.
+nbg07	bg	Тази седмица дойдоха и роднините от Габрово.	Тази седмица дойдоха и роднините от Габрово.
+nbg08	bg	Гошо купи билети за мача на Левски.	Гошо купи билети за мача на Левски.
+nbg09	bg	Ще ти пратя линка по вайбър.	Ще ти пратя линка по вайбър.
+nbg10	bg	Мързеливото коте спи на дивана.	Мързеливото коте спи на дивана.
+nbg11	bg	Казах му да не се занимава с глупости.	Казах му да не се занимава с глупости.
+nbg12	bg	Тя работи като фризьорка в нашия квартал.	Тя работи като фризьорка в нашия квартал.
+nen01	en	Zoe and Priya are flying to Reykjavik on Friday.	Zoe and Priya are flying to Reykjavik on Friday.
+nen02	en	I bought a new iPhone and a charger yesterday.	I bought a new iPhone and a charger yesterday.
+nen03	en	We watched Netflix until midnight.	We watched Netflix until midnight.
+nen04	en	My colleague Dmitri sent the contract by email.	My colleague Dmitri sent the contract by email.
+nen05	en	Let's meet at the Starbucks near the station.	Let's meet at the Starbucks near the station.
+nen06	en	The cat is sleeping on the sofa.	The cat is sleeping on the sofa.
+nen07	en	She is learning Python and JavaScript this year.	She is learning Python and JavaScript this year.
+nen08	en	Mr. Okonkwo will join us on Tuesday.	Mr. Okonkwo will join us on Tuesday.
+nen09	en	Send me the link on WhatsApp, please.	Send me the link on WhatsApp, please.
+nen10	en	He is a bit hangry after the gym.	He is a bit hangry after the gym.
+nen11	en	I'm going to Aberystwyth next weekend.	I'm going to Aberystwyth next weekend.
+nen12	en	Our neighbour's kids are playing on the trampoline.	Our neighbour's kids are playing on the trampoline.

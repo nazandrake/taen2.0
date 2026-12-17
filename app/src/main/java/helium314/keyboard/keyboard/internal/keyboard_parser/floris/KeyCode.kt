@@ -189,6 +189,7 @@ object KeyCode {
     const val CARET_BELOW =               -10058 // adds a cursor at the same column on the next line (toolbar key)
     const val CLEAR_ALL =                 -10059 // empties the field without reading it (toolbar key CLEAR_ALL)
     const val VIM_MODE =                  -10060 // Esc: enters Vim Normal mode (toolbar key VIM)
+    const val REFINE =                    -10061 // spelling, capitals and the final mark of the text before the cursor (toolbar key REFINE)
 
     // Valid in popups and for toolbar key long press only
     const val KEY_REPEAT =                -11000
@@ -344,7 +345,7 @@ object KeyCode {
     }
 
     @JvmStatic fun isIsBlockedWhenLocked(keyCode: Int) = when (keyCode) {
-        SETTINGS, TOGGLE_FLOATING_WINDOW, CLIPBOARD, CLIPBOARD_PASTE -> true
+        SETTINGS, TOGGLE_FLOATING_WINDOW, CLIPBOARD, CLIPBOARD_PASTE, REFINE -> true
         else -> false
     }
 }

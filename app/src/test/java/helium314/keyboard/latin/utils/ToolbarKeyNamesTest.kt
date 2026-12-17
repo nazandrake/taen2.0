@@ -72,6 +72,7 @@ class ToolbarKeyNamesTest {
         ToolbarKey.CARET_BELOW to ("Cursor on the next line" to null),
         ToolbarKey.CLEAR_ALL to ("Clear all text" to null),
         ToolbarKey.VIM to ("Vim Esc (Normal mode)" to null),
+        ToolbarKey.REFINE to ("Refine text" to null),
     )
 
     @Test fun theTableCoversEveryToolbarKey() {

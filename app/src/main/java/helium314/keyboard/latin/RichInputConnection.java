@@ -795,6 +795,29 @@ public final class RichInputConnection implements PrivateCommandPerformer {
         mExpectedSelEnd = 0;
     }
 
+    /**
+     * Replaces the {@code length} characters before the cursor by {@code text} as ONE edit of the editor (the characters are selected and the
+     * text is committed over them in a batch, so that one undo gives the old text back) and leaves the cursor after the new text. Refused
+     * (false, nothing changed) when there is no connection, a selection, an unknown cursor position or fewer than {@code length} characters
+     * before the cursor. The text cache is read again from the editor.
+     */
+    public boolean replaceBeforeCursor(final int length, final CharSequence text) {
+        mIC = mParent.getCurrentInputConnection();
+        if (!isConnected() || length < 0 || mExpectedSelStart == INVALID_CURSOR_POSITION || mExpectedSelStart != mExpectedSelEnd
+                || length > mExpectedSelStart) return false;
+        final int end = mExpectedSelStart;
+        mIC.beginBatchEdit();
+        mIC.finishComposingText();
+        final boolean selected = mIC.setSelection(end - length, end);
+        if (selected) mIC.commitText(text, 1);
+        mIC.endBatchEdit();
+        mComposingText.setLength(0);
+        mExpectedSelStart = selected ? end - length + text.length() : end;
+        mExpectedSelEnd = mExpectedSelStart;
+        reloadTextCache();
+        return selected;
+    }
+
     public void selectWord(final SpacingAndPunctuations spacingAndPunctuations, final String script) {
         if (!isConnected()) return;
         if (mExpectedSelStart != mExpectedSelEnd) { // already something selected

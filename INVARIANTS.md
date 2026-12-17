@@ -118,6 +118,17 @@ A change to a rule, or to the check that guards it, follows `CONTRIBUTING.md`: p
   The gates are English 80 % and Bulgarian 85 % (both layouts): with the licensed dictionaries the decision sample measures English 84.4 %,
   Bulgarian 89.6 % (phonetic) and 89.2 % (BDS) since 2.0.8, which added a cost for the first and the last touch point (2.0.7: 79.6 %, 87.4 %, 85.6 %;
   synthetic gestures, no real swipes are measured). The constants were chosen on words that neither the held-out words nor the decision sample contain.
+- **Refine key.** The toolbar key REFINE (`KeyCode.REFINE`, off in the default toolbar) fixes the text before the cursor, in the paragraph of the
+  cursor and at most 600 characters, with no model and no download: spaces in front of `, . ? ! ;`, words that are not in a main dictionary
+  of the active language (Bulgarian and English; other languages get capitals only) replaced by the most frequent dictionary word one edit away,
+  a capital at each sentence start, and a final `?` or `.` when the cursor is at the end of its line. A word typed with a capital, a hyphenated
+  word, an address or a code, a word whose only candidate is a name, and a word with no candidate stay as typed. `RefineAction` reads the
+  text only on the key press, in memory, and replaces it as ONE edit (`RichInputConnection.replaceBeforeCursor`, one undo); nothing is
+  stored, learned, logged or sent, nothing is read in a password field or while the device is locked (`KeyCode.isIsBlockedWhenLocked`), the
+  dictionaries are the keyboard's own (`DictionaryFacilitator.getMainFrequency`; the personal and learned words only keep a word as it is, and
+  only where `userWordsForVoice` allows them). At most 60 different unknown words and 1.5 s of dictionary lookups per press. Tests:
+  `RefineCoreTest`, `RefineEdgeTest`, `InputLogicTest` (refine key), `RefineEvalTest` (`tools/typing-test.sh --refine <file>`: 60 + 24 sentences
+  on the real dictionaries).
 - **Emoji search and smart quotes.** CLDR names and keywords from `assets/emoji_search`; `EmojiSearchIndex`, `EmojiKeywordDictionary`
   and `SmartQuotes` have no file, network, log, preference or storage class (SourceRules). An emoji is never auto-corrected to.
 
