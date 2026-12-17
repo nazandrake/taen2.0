@@ -103,7 +103,8 @@ class SpellingRefiner(
     }
 
     /**
-     * The one of [candidates] that [word] is respelled to, or null when none is clear. A name (capital-only entry) one edit away is no candidate.
+     * The one of [candidates] that [word] is respelled to, or null when none is clear. A word that the dictionary holds in another letter case ("paris", "Paris") never
+     * becomes another word ("parish"): it takes that case when it is the only candidate, and stays as typed otherwise. A name (capital-only entry) one edit away is no candidate.
      * The candidates with a letter missing in the typed word or two letters swapped (the common typing errors) come before those that drop or
      * replace a letter, whatever their frequency. The best kind that has a candidate must have exactly one: two words of the same kind are a
      * guess, and the typed word stays. That candidate is taken only when
@@ -112,6 +113,9 @@ class SpellingRefiner(
      */
     private fun choose(candidates: List<Candidate>, length: Int): String? {
         val usable = candidates.filter { !(it.surface[0].isUpperCase() && it.distance > 0) }
+        // the dictionary holds the typed word in another letter case (a name typed in lower case): it never becomes another word; it takes its
+        // capital when nothing else is one edit away, and stays as typed when there is a rival (a foreign phrase may be meant: "pad thai")
+        usable.firstOrNull { it.edit == Edit.SAME }?.let { return if (usable.size == 1) it.surface else null }
         val common = usable.filter { it.edit == Edit.SWAPPED || it.edit == Edit.MISSING }
         val top = common.ifEmpty { usable }.singleOrNull() ?: return null
         if (top.frequency < MIN_FREQUENCY) return null

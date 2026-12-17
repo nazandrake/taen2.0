@@ -69,7 +69,7 @@ class RefineEvalTest {
             val started = System.nanoTime()
             var n = 0
             for (r in rows().filter { it.lang == lang }) {
-                val out = Refine.refine(r.input, lang, true, true, lexicon)
+                val out = Refine.refine(r.input, lang, true, true, lexicon, clock = { 0L }) // a fixed clock: a slow machine cannot cut the evaluation short
                 n++
                 if (r.id.startsWith("n")) {
                     if (out != r.input) unchanged.add("${r.id}: $out")

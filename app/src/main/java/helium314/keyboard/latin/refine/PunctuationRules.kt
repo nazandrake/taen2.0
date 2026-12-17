@@ -17,6 +17,12 @@ object PunctuationRules {
 
     // English: the pronoun and its contractions in lower case
     private val PRONOUN_I = Regex("i(?:['’](?:m|ve|ll|d))?")
+    private const val QUOTES = "\"“”„«»'‘’"
+    private const val SENTENCE_MARKS = ".,;:!?"
+    private val OPERATOR_AFTER = Regex("\\s*[=<>+*/%&|^~]")
+    private val OPERATOR_BEFORE = Regex("[=<>+*/%&|^~]\\s*$")
+    private val LOOP_BEFORE = Regex("\\bfor\\s+$")
+    private val LOOP_AFTER = Regex("\\s+in\\b")
 
     // Bulgarian: words that open a question ("дали" only at the start of a sentence: "Не знам дали ..." is not a question)
     private val QUESTION_WORDS_BG = setOf(
@@ -55,13 +61,30 @@ object PunctuationRules {
 
     /**
      * English: the pronoun "i" and "i'm", "i've", "i'll", "i'd" (also with ’) in lower case get a capital, wherever they stand. Not when it is
-     * part of an address or a code (Chunks), nor in "i-95" or "i.e.".
+     * part of an address or a code (Chunks), and only when it stands alone: after a space, a quote or the start of a bracket that itself follows a
+     * space, and before a space, the end, a quote, a closing bracket or a sentence mark that is followed by one of these. So not in "i-95", "i.e.",
+     * "a[i]", "x(i) = 1", "i++", "i = 1" (an operator next to it) or "for i in" (a loop variable).
      */
     fun capitaliseI(text: String): String = WORD.replace(text) { m ->
-        val before = text.getOrNull(m.range.first - 1)
-        val after = text.getOrNull(m.range.last + 1)
-        if (!PRONOUN_I.matches(m.value) || before == '-' || after == '-' || Chunks.isProtected(Chunks.around(text, m.range.first, m.range.last + 1))) m.value
-        else "I" + m.value.substring(1)
+        if (PRONOUN_I.matches(m.value) && standsAlone(text, m.range.first, m.range.last + 1) &&
+            !Chunks.isProtected(Chunks.around(text, m.range.first, m.range.last + 1))) "I" + m.value.substring(1)
+        else m.value
+    }
+
+    /** The word at [start] until [end] (exclusive) has only spaces, quotes, prose brackets and sentence marks around it. */
+    private fun standsAlone(text: String, start: Int, end: Int): Boolean {
+        val before = text.getOrNull(start - 1)
+        val beforeOk = before == null || before.isWhitespace() || before in QUOTES ||
+            (before == '(' && text.getOrNull(start - 2).let { it == null || it.isWhitespace() })
+        if (!beforeOk) return false
+        var at = end
+        while (at < text.length && text[at] in SENTENCE_MARKS) at++
+        val after = text.getOrNull(at)
+        val afterOk = after == null || after.isWhitespace() || after in QUOTES || (after == ')' && (at + 1 == text.length || !text[at + 1].isLetterOrDigit()))
+        if (!afterOk) return false
+        // an operator next to it, or the loop variable in "for i in"
+        if (OPERATOR_AFTER.matchesAt(text, at) || OPERATOR_BEFORE.containsMatchIn(text.substring(0, start))) return false
+        return !(LOOP_BEFORE.containsMatchIn(text.substring(0, start)) && LOOP_AFTER.matchesAt(text, end))
     }
 
     /** [m] (spaces, then a letter) with the letter in upper case, unless the word with it is an address or a code. */

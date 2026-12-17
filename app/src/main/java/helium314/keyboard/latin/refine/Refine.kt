@@ -63,12 +63,15 @@ object Refine {
     /**
      * Spaces in front of , . ? ! gone, words that are not in the dictionary spelled (only with a [lexicon]; Bulgarian and English), a capital at
      * each sentence start (English: also on "i"), and the final mark when [atEnd]. Only [LANGUAGES] are refined: any other [lang] gives [body] back as it is (other
-     * languages have their own spacing and capital rules, for example a space before ? and !).
+     * languages have their own spacing and capital rules, for example a space before ? and !). [clock] (nanoseconds) times the spelling step's budget.
      */
-    fun refine(body: String, lang: String, startsSentence: Boolean, atEnd: Boolean, lexicon: Lexicon?): String {
+    fun refine(
+        body: String, lang: String, startsSentence: Boolean, atEnd: Boolean, lexicon: Lexicon?,
+        clock: () -> Long = System::nanoTime,
+    ): String {
         if (lang !in LANGUAGES) return body
         var text = PunctuationRules.tidySpaces(body)
-        if (lexicon != null) text = SpellingRefiner(lexicon, lang).refine(text)
+        if (lexicon != null) text = SpellingRefiner(lexicon, lang, clock = clock).refine(text)
         text = PunctuationRules.capitalise(text, startsSentence)
         if (lang == "en") text = PunctuationRules.capitaliseI(text)
         if (atEnd) text = PunctuationRules.finish(text, lang)

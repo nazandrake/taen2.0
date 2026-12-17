@@ -95,6 +95,27 @@ class SpellingConfidenceTest {
         assertEquals("Friday", en("Friday" to 200).refine("friday")) // the capital of the same word is no edit
     }
 
+    @Test fun aNameTypedInLowerCaseIsNeverRespelledToAnotherWord() {
+        // the dictionary holds the typed word in capital: it never becomes the rival, however near or frequent; with a rival it stays as typed
+        assertEquals("in paris", en("Paris" to 200, "parish" to 100, "in" to 250).refine("in paris"))
+        assertEquals("brian", en("Brian" to 150, "brain" to 220).refine("brian"))
+        assertEquals("alice", en("Alice" to 150, "malice" to 200).refine("alice"))
+        assertEquals("a pad thai", en("Thai" to 150, "that" to 200, "a" to 250, "pad" to 100).refine("a pad thai")) // a foreign phrase
+        // positive controls: alone, the capital is taken; without the name the same typo is respelled to the rival
+        assertEquals("in Paris", en("Paris" to 200, "in" to 250).refine("in paris"))
+        assertEquals("parish", en("parish" to 100).refine("paris"))
+        // a word of the lexicon in the typed case stays as it is
+        assertEquals("paris", en("paris" to 100, "Paris" to 200, "parish" to 150).refine("paris"))
+    }
+
+    @Test fun aBulgarianNameTypedInLowerCaseIsNeverRespelledToAnotherWord() {
+        val bg = SpellingRefiner(Words("Мария" to 150, "мариям" to 200, "в" to 250), "bg")
+        assertEquals("в мария", bg.refine("в мария"))
+        assertEquals("мариям", bg.refine("мариям"))
+        assertEquals("в Мария", SpellingRefiner(Words("Мария" to 150, "в" to 250), "bg").refine("в мария")) // positive control
+        assertEquals("в мариям", SpellingRefiner(Words("мариям" to 200, "в" to 250), "bg").refine("в мария")) // positive control
+    }
+
     @Test fun bulgarianFollowsTheSameRule() {
         val bg = SpellingRefiner(Words("добър" to 200, "добре" to 230, "къде" to 200, "ден" to 100, "днес" to 250), "bg")
         assertEquals("добър ден", bg.refine("добър ден"))
@@ -129,6 +150,14 @@ class SpellingConfidenceTest {
     @Test fun aNameThatNeedsOnlyItsCapitalHasNoRival() {
         assertEquals("Friday", en("Friday" to 200).refine("friday"))
         assertEquals("friday", en("Friday" to 200, "fridax" to 190).refine("friday")) // a rival word: two candidates, the word stays
+    }
+
+    @Test fun theRefineStepGivesItsClockToTheTimeBudget() {
+        val lexicon = Words("abcdef" to 100)
+        assertEquals("abcdef", Refine.refine("abcdf", "en", false, false, lexicon, clock = { 0L })) // a fixed clock never runs out
+        var t = 0L
+        // each reading is two seconds later than the one before: the budget (1.5 s) is spent before the first word is looked up
+        assertEquals("abcdf", Refine.refine("abcdf", "en", false, false, lexicon, clock = { t += 2_000_000_000L; t }))
     }
 
     @Test fun anEmptyLexiconChangesNothing() {

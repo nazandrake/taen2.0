@@ -48,7 +48,7 @@ class HeldOutEvalTest {
                 val lexicon = FacilitatorLexicon(kit.facilitator, null)
                 val tally = HeldOutScore.Tally().also { tallies["$split $lang"] = it }
                 for (r in rows.filter { it.lang == lang }) {
-                    val out = Refine.refine(r.typed, lang, true, true, lexicon)
+                    val out = Refine.refine(r.typed, lang, true, true, lexicon, clock = { 0L }) // a fixed clock: a slow machine cannot cut the evaluation short
                     val notes = HeldOutScore.score(r, out, tally)
                     report.add("ROW\t$split\t${r.id}\t${r.typed}\t$out\t${r.expected}\t${notes.joinToString("; ")}")
                 }
