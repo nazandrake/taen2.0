@@ -1460,6 +1460,8 @@ New dictionary:
     <string name="refine" tools:keep="@string/refine">Refine text</string>
     <!-- Short message when the refine key finds nothing to change -->
     <string name="refine_nothing">Nothing to refine</string>
+    <!-- Short message when the refine key is pressed with a keyboard language other than Bulgarian or English -->
+    <string name="refine_languages">Refine is available for Bulgarian and English</string>
     <string name="nav_select_on">Selection mode on: the space bar selects</string>
     <string name="nav_select_off">Selection mode off</string>
     <string name="nav_ranges">%1$d of %2$d selected</string>

@@ -20,18 +20,20 @@ object RefineAction {
 
         /** Not done: a password field, a locked device, a selection, no connection to the field or an editor that refused the edit. */
         REFUSED,
-    }
 
-    private val LANGUAGES = setOf("bg", "en")
+        /** The language of the keyboard is not Bulgarian or English: nothing was read or changed. */
+        UNSUPPORTED,
+    }
 
     @JvmStatic fun perform(connection: RichInputConnection, facilitator: DictionaryFacilitator, settings: SettingsValues): Result {
         if (settings.mInputAttributes.mIsPasswordField || settings.mIsLocked) return Result.REFUSED
+        val lang = settings.mLocale.language
+        if (lang !in Refine.LANGUAGES) return Result.UNSUPPORTED // before anything is read from the field
         if (!connection.isConnected || !connection.isCursorPositionKnown || connection.hasSelection()) return Result.REFUSED
         val before = connection.getTextBeforeCursor(Refine.MAX_CHARS + 1, 0) ?: return Result.REFUSED
         val after = connection.getTextAfterCursor(Refine.AFTER_CHARS, 0) ?: ""
-        val plan = Refine.plan(before, after) ?: return Result.UNCHANGED
-        val lang = settings.mLocale.language
-        val lexicon = if (lang in LANGUAGES) FacilitatorLexicon(facilitator, facilitator.userWordsForVoice(settings.mSettingsValuesForSuggestion)) else null
+        val plan = Refine.plan(before, after, connection.expectedSelectionStart) ?: return Result.UNCHANGED
+        val lexicon = FacilitatorLexicon(facilitator, facilitator.userWordsForVoice(settings.mSettingsValuesForSuggestion))
         val refined = Refine.refine(plan.body, lang, plan.startsSentence, plan.atEnd, lexicon)
         if (refined == plan.body) return Result.UNCHANGED
         return if (connection.replaceBeforeCursor(plan.length, refined + plan.fragment)) Result.CHANGED else Result.REFUSED

@@ -164,7 +164,7 @@ class RefineEdgeTest {
         assertEquals("Къде си?", Refine.refine("кде си", "bg", true, true, lex))
         assertEquals("Къде си", Refine.refine("кде си", "bg", true, false, lex)) // the text goes on after the cursor: no mark
         assertEquals("къде си", Refine.refine("кде си", "bg", false, false, lex)) // it continues a sentence: no capital either
-        assertEquals("Wie geht es dir?", Refine.refine("wie geht es dir ?", "de", true, true, null))
+        assertEquals("wie geht es dir ?", Refine.refine("wie geht es dir ?", "de", true, true, null)) // only Bulgarian and English are refined
         assertEquals("Утре ще се видим ли?", Refine.refine("утре ще се видим ли", "bg", true, true, lex))
     }
 
@@ -177,40 +177,106 @@ class RefineEdgeTest {
     // ---- what is read from the field ------------------------------------------------------------------------------------
 
     @Test fun thePlanOfAWholeFieldText() {
-        assertEquals(Refine.Plan("кде си", "", true, true), Refine.plan("кде си", ""))
+        assertEquals(Refine.Plan("кде си", "", true, true), Refine.plan("кде си", "", 6))
     }
 
     @Test fun onlyTheParagraphOfTheCursorIsRead() {
-        assertEquals(Refine.Plan("second lin", "", true, true), Refine.plan("first line\nsecond lin", ""))
+        assertEquals(Refine.Plan("second lin", "", true, true), Refine.plan("first line\nsecond lin", "", 21))
     }
 
     @Test fun theLengthIsCappedAtAWordAndTheTextIsNotACapitalStart() {
         val text = "ab ".repeat(600) // 1800 characters; the field gives the last MAX_CHARS + 1
-        val p = assertNotNull(Refine.plan(text.takeLast(Refine.MAX_CHARS + 1), ""))
+        val p = assertNotNull(Refine.plan(text.takeLast(Refine.MAX_CHARS + 1), "", text.length))
         assertTrue(p.body.length <= Refine.MAX_CHARS)
         assertEquals(false, p.startsSentence)
         assertTrue(p.body.startsWith("ab"))
-        assertNull(Refine.plan("x".repeat(Refine.MAX_CHARS + 1), ""), "a single word of that length: nothing to refine")
-        assertEquals(Refine.MAX_CHARS, assertNotNull(Refine.plan("x".repeat(Refine.MAX_CHARS), "")).body.length) // the boundary: still whole
+        assertNull(Refine.plan("x".repeat(Refine.MAX_CHARS + 1), "", Refine.MAX_CHARS + 1), "a single word of that length: nothing to refine")
+        assertEquals(Refine.MAX_CHARS, assertNotNull(Refine.plan("x".repeat(Refine.MAX_CHARS), "", Refine.MAX_CHARS)).body.length) // the boundary: still whole
     }
 
     @Test fun anEmptyOrBlankFieldHasNothingToRefine() {
-        assertNull(Refine.plan("", ""))
-        assertNull(Refine.plan("  \n  ", ""))
-        assertNull(Refine.plan("first\n", "")) // the cursor is on a new empty line
+        assertNull(Refine.plan("", "", 0))
+        assertNull(Refine.plan("  \n  ", "", 5))
+        assertNull(Refine.plan("first\n", "", 6)) // the cursor is on a new empty line
     }
 
     @Test fun aCursorInTheMiddleOfAWordKeepsThePartOfTheWordAndAddsNoMark() {
-        assertEquals(Refine.Plan("кде си мислиш за ", "хуби", true, false), Refine.plan("кде си мислиш за хуби", "ите неща"))
-        assertNull(Refine.plan("хуби", "ите"), "the cursor is inside the first word")
+        assertEquals(Refine.Plan("кде си мислиш за ", "хуби", true, false), Refine.plan("кде си мислиш за хуби", "ите неща", 21))
+        assertNull(Refine.plan("хуби", "ите", 4), "the cursor is inside the first word")
     }
 
     @Test fun theMarkIsOnlyForACursorAtTheEndOfTheLine() {
-        assertEquals(true, Refine.plan("ab", "")!!.atEnd)
-        assertEquals(true, Refine.plan("ab", "   \nnext")!!.atEnd)
-        assertEquals(false, Refine.plan("ab", " cd")!!.atEnd)
-        assertEquals(false, Refine.plan("ab", " ".repeat(Refine.AFTER_CHARS))!!.atEnd) // the rest of the line is not seen: fail closed
-        assertEquals(false, Refine.plan("ab ", "cd")!!.atEnd) // the cursor is in front of a word, not inside one
-        assertNull(Refine.plan("ab", "cd")) // inside the first word: nothing to refine
+        assertEquals(true, Refine.plan("ab", "", 2)!!.atEnd)
+        assertEquals(true, Refine.plan("ab", "   \nnext", 2)!!.atEnd)
+        assertEquals(false, Refine.plan("ab", " cd", 2)!!.atEnd)
+        assertEquals(false, Refine.plan("ab", " ".repeat(Refine.AFTER_CHARS), 2)!!.atEnd) // the rest of the line is not seen: fail closed
+        assertEquals(false, Refine.plan("ab ", "cd", 3)!!.atEnd) // the cursor is in front of a word, not inside one
+        assertNull(Refine.plan("ab", "cd", 2)) // inside the first word: nothing to refine
+    }
+
+    // ---- one word rule: a contraction or a hyphenated word is never split by the cursor -----------------------------------
+
+    /** What the key does to [text] with the cursor at [cursor]: the plan, then the refined body, the kept fragment and the text after the cursor. */
+    private fun refineAt(text: String, cursor: Int, lang: String, vararg entries: Pair<String, Int>): String {
+        val plan = Refine.plan(text.take(cursor), text.drop(cursor), cursor) ?: return text
+        val body = Refine.refine(plan.body, lang, plan.startsSentence, plan.atEnd, Words(*entries))
+        return body + plan.fragment + text.drop(cursor)
+    }
+
+    private val english = arrayOf("did" to 250, "didn't" to 240, "was" to 250, "wasn't" to 240, "is" to 250, "isn't" to 240, "do" to 250,
+        "don't" to 240, "see" to 200, "you" to 250, "it" to 250, "me" to 250, "we" to 250, "know" to 200, "can" to 200)
+
+    @Test fun aContractionIsNotSplitByTheCursorAtAnyPosition() {
+        for (s in listOf("I didn't see you", "It wasn’t me", "It isn't me", "We don’t know", "We don't know")) {
+            for (cursor in 0 until s.length) assertEquals(s, refineAt(s, cursor, "en", *english), "$s, cursor $cursor")
+        }
+        // positive controls: the same sentences with a typo are fixed when the cursor is after the word, so the loop above did spell words
+        assertEquals("I didn't see you", refineAt("I didnt see you", 7, "en", *english))
+        assertEquals("It was me", refineAt("It wass me", 7, "en", *english))
+    }
+
+    @Test fun aHyphenatedWordIsNotSplitByTheCursorAtAnyPosition() {
+        val bg = arrayOf("вижте" to 200, "гора" to 200, "долу" to 200, "сега" to 200)
+        val s = "Вижте горе-долу сега"
+        for (cursor in 0 until s.length) assertEquals(s, refineAt(s, cursor, "bg", *bg), "cursor $cursor")
+        // positive control: the lone word "горе" is a typo of "гора"
+        assertEquals("Вижте гора сега", refineAt("Вижте горе сега", 10, "bg", *bg))
+    }
+
+    @Test fun anApostropheOrAHyphenAtTheEdgeOfAWordIsNotPartOfIt() {
+        // inside "hello": the quote in front of it stays in the body, the part of the word before the cursor is kept
+        assertEquals(Refine.Plan("say '", "hel", true, false), Refine.plan("say 'hel", "lo'", 8))
+        assertEquals(Refine.Plan("it ", "dog", true, false), Refine.plan("it dog", "s' bone", 6))
+        assertEquals(Refine.Plan("a ", "b", true, false), Refine.plan("a b", "-c", 3)) // "b-c": a hyphen between two letters
+        assertEquals(Refine.Plan("a b-", "", true, false), Refine.plan("a b-", " c", 4)) // a hyphen at the end of a word is not part of it
+        assertEquals(Refine.Plan("a b'", "", true, true), Refine.plan("a b'", "", 4)) // nothing after the cursor: no word is cut
+        assertEquals(Refine.Plan("a ", "b", true, false), Refine.plan("a b", "'c", 3)) // "b'c": an apostrophe between two letters
+        assertEquals(Refine.Plan("a ", "", true, false), Refine.plan("a ", "'c", 2)) // a quote that opens "'c" is not part of a word
+    }
+
+    // ---- the language of the key --------------------------------------------------------------------------------------------
+
+    @Test fun otherLanguagesChangeNothing() {
+        // French puts a space before ? and !; Turkish "istanbul" starts with a dotted capital in Turkish: no guess for either
+        assertEquals("ça va ? oui !", Refine.refine("ça va ? oui !", "fr", true, true, null))
+        assertEquals("istanbul", Refine.refine("istanbul", "tr", true, true, null))
+        assertEquals("Ça va? Oui!", PunctuationRules.capitalise(PunctuationRules.tidySpaces("ça va ? oui !"), true)) // positive control: the steps are not no-ops
+        assertEquals("Istanbul.", Refine.refine("istanbul", "en", true, true, null)) // positive control
+        assertEquals(setOf("bg", "en"), Refine.LANGUAGES)
+    }
+
+    // ---- a read that is shorter than the text before the cursor ------------------------------------------------------------
+
+    @Test fun aShortReadThatDoesNotReachTheStartOfTheFieldGivesNoCapital() {
+        // the field has 17 characters before the cursor, the editor gave the last 11: the first word of the read may be cut
+        assertEquals(Refine.Plan("there", "", false, true), Refine.plan("world there", "", 17))
+        // positive controls: a read that reaches the start of the field, or a paragraph break, may start a sentence
+        assertEquals(Refine.Plan("hello world there", "", true, true), Refine.plan("hello world there", "", 17))
+        assertEquals(Refine.Plan("there", "", true, true), Refine.plan("ld\nthere", "", 50))
+        assertEquals(Refine.Plan("hello", "", true, true), Refine.plan("hello", "", 5))
+        // a text that is longer than the read and has no space to cut at: nothing to refine
+        assertNull(Refine.plan("orld", "", 17))
+        // an editor that answers with more than the known cursor position is not trusted either
+        assertEquals(false, Refine.plan("hello world", "", 5)!!.startsSentence)
     }
 }

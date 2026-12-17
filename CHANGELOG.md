@@ -3,11 +3,11 @@
 ## Unreleased
 
 - New Refine key (Settings > Toolbar, off until you turn it on): one press fixes spelling, capitals and the final question mark or full stop of
-  the text before the cursor, with the keyboard's own dictionaries and no network. Bulgarian and English get spelling; other languages get
-  capitals and punctuation only. It is one edit, so the undo of the app gives the old text back. Nothing is stored or learned.
-- Нов клавиш „Поправяне“ (Настройки > Лента с инструменти, изключен, докато не го включите): едно натискане поправя правописа, главните
-  букви и въпросителния знак или точката в края на текста пред курсора, със собствените речници на клавиатурата и без мрежа. Български и
-  английски получават правопис, останалите езици само главни букви и пунктуация. Промяната е една, затова „отмяна“ в приложението връща стария
+  the text before the cursor, with the keyboard's own dictionaries and no network. It works in Bulgarian and English only; for other languages
+  it does nothing. It is one edit, so in an app that has an undo, one undo gives the old text back. Nothing is stored or learned.
+- Нов клавиш „Поправяне на текста“ (Настройки > Лента с инструменти, изключен, докато не го включите): едно натискане поправя правописа, главните
+  букви и въпросителния знак или точката в края на текста пред курсора, със собствените речници на клавиатурата и без мрежа. Работи само на
+  български и английски; за другите езици не прави нищо. Промяната е една, затова в приложение с „отмяна“ една отмяна връща стария
   текст. Нищо не се записва и не се научава.
 
 ## 2.0.12

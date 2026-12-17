@@ -112,7 +112,7 @@ class SpellingRefiner(
         /** The most different unknown words that are looked up in one text. */
         const val MAX_WORDS = 60
 
-        private val WORD = Regex("\\p{L}+(?:['’\\-]\\p{L}+)*")
+        private val WORD = Regex(Words.PATTERN)
         private val ALPHABET = mapOf("bg" to "абвгдежзийклмнопрстуфхцчшщъьюя", "en" to "abcdefghijklmnopqrstuvwxyz'")
         private val SCRIPT = mapOf("bg" to Regex("[а-яѝ]+"), "en" to Regex("[a-z]+(?:'[a-z]+)*"))
 

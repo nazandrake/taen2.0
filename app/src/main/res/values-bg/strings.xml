@@ -942,6 +942,7 @@
     <string name="clear_all" tools:keep="@string/clear_all">Изчистване на целия текст</string>
     <string name="refine" tools:keep="@string/refine">Поправяне на текста</string>
     <string name="refine_nothing">Няма какво да се поправи</string>
+    <string name="refine_languages">Поправянето е налично за български и английски</string>
     <string name="nav_select_on">Режимът на избиране е включен: интервалът избира</string>
     <string name="nav_select_off">Режимът на избиране е изключен</string>
     <string name="nav_ranges">Избрани %1$d от %2$d</string>

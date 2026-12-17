@@ -11,7 +11,7 @@ object PunctuationRules {
     private val SPACE_BEFORE_MARK = Regex("\\s+([,.?!]|;(?![)(\\-]))")
     private val FIRST_LETTER = Regex("^(\\s*)(\\p{L})")
     private val AFTER_TERMINATOR = Regex("([.?!]\\s+)(\\p{L})")
-    private val WORD = Regex("\\p{L}+(?:['’\\-]\\p{L}+)*")
+    private val WORD = Regex(Words.PATTERN)
     private val SENTENCE_BREAK = Regex("[.?!]+\\s+")
     private const val TERMINATORS = ".?!"
 

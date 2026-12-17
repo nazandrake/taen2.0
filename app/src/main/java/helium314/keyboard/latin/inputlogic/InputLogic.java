@@ -777,6 +777,8 @@ public final class InputLogic {
                     inputTransaction.requireShiftUpdate(InputTransaction.SHIFT_UPDATE_NOW);
                 } else if (refined == RefineAction.Result.UNCHANGED) {
                     KeyboardSwitcher.getInstance().showToast(mLatinIME.getString(helium314.keyboard.latin.R.string.refine_nothing), true);
+                } else if (refined == RefineAction.Result.UNSUPPORTED) {
+                    KeyboardSwitcher.getInstance().showToast(mLatinIME.getString(helium314.keyboard.latin.R.string.refine_languages), true);
                 }
                 inputTransaction.setRequiresUpdateSuggestions();
                 break;

@@ -218,15 +218,19 @@ keyboard drops anything the engine throws, an Error from a failing initializer i
 
 ## Refine
 
-The Refine key is a toolbar key (Settings > Toolbar; off until you turn it on). When you press it, the keyboard reads the text before the
-cursor (the paragraph of the cursor, at most 600 characters, and a few characters after the cursor to see whether the line ends there),
-fixes spelling, capitals and the final mark with the keyboard's own dictionaries, and puts the result back as one edit, so that the
-undo of the app gives the old text back. It uses no model and no network. The text stays in memory for that call: it is not stored, not
-learned, not logged, not put on the clipboard and not sent anywhere, and the words it replaces are not added to the learned words. It reads
-nothing in a password field or while the device is locked. The personal and learned words are used only to keep a word as it is, and only
-where they may be used for suggestions (not in an incognito field). A word that is not in the dictionary can be wrong to change (a name, a
-brand, a borrowed word): a word typed with a capital, a word with a hyphen and an address or a code are never changed, and the undo of the
-app restores the rest. Checks: `RefineCoreTest`, `RefineEdgeTest`, `InputLogicTest` (refine key), `RefineEvalTest`.
+The Refine key is a toolbar key (Settings > Toolbar; off until you turn it on). It works only when the keyboard language is Bulgarian or
+English; for any other language it does nothing and reads nothing. When you press it, the keyboard reads at most the last 601 characters
+before the cursor and 64 after it (to see whether the line ends there). It changes only the part of the cursor's paragraph before the
+cursor, at most 600 characters: spaces before a mark, spelling, capitals and the final mark, using the keyboard's own dictionaries. It puts
+the result back as one edit, so in an app that has an undo, one undo gives the old text back. It uses no model and no network. The text
+stays in memory for that call: it is not stored, not learned, not logged, not put on the clipboard and not sent anywhere, and the words it
+replaces are not added to the learned words. It reads nothing in a password field or while the device is locked. The personal and learned
+words are used only to recognise a word as known (so that it is kept, or in Bulgarian gets its Latin look-alike letters made Cyrillic),
+never as a replacement for another word, and only where they may be used for suggestions (not in an incognito field). A word that is not
+in the dictionary can be wrong to change (a name, a brand, a borrowed word). A word typed with a capital or with a hyphen is not
+respelled, but it can still get a capital at the start of a sentence, and in Bulgarian a Latin look-alike letter in it can be made
+Cyrillic. An address or a code (a word with @, /, \, #, _ or a dot between letters) is not changed. In an app that has an undo, the undo
+restores the rest. Checks: `RefineCoreTest`, `RefineEdgeTest`, `InputLogicTest` (refine key), `RefineEvalTest`.
 
 ## What a keyboard cannot protect against
 
