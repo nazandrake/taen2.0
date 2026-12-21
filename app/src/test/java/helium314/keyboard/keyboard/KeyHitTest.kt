@@ -13,6 +13,7 @@ import helium314.keyboard.latin.LatinIME
 import helium314.keyboard.latin.RichInputMethodSubtype
 import helium314.keyboard.latin.ShadowFacilitator2
 import helium314.keyboard.latin.ShadowKeyboardSwitcher
+import helium314.keyboard.latin.common.Constants
 import helium314.keyboard.latin.privacy.Privacy
 import helium314.keyboard.latin.profiles.ProfileKeys
 import helium314.keyboard.latin.settings.KeyboardScaleLimits
@@ -32,8 +33,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * A finger that lands on a drawn key has to get that key, and the gap between two keys belongs half to each of them, as the
- * horizontal gap always did. The drawn rectangle is the one KeyboardView paints (drawX, y, drawWidth, height); the key is the one
+ * A finger that lands on a drawn key has to get that key. Fingers land low: the gap under a key belongs to that key, down to the next row.
+ * The gap at the side of a key is split in the middle. The drawn rectangle is the one KeyboardView paints (drawX, y, drawWidth, height); the key is the one
  * KeyDetector returns for a touch. The expectations come from that contract, not from what the layout code returned.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -95,7 +96,7 @@ class KeyHitTest {
 
     /**
      * Every problem with the way [kb] answers touches: a touch on a drawn key (its centre, 1 px inside each edge, 25 % from each edge) gets that key,
-     * the hit area is as far above the drawn key as below it, and the gap to the next key, below or at the side, is split in the middle.
+     * the gap below a key answers with that key down to the first pixel row of the next one, and the gap at the side is split in the middle.
      */
     private fun problems(kb: Keyboard, counts: Counts): List<String> {
         val detector = detector(kb)
@@ -132,8 +133,9 @@ class KeyHitTest {
                 val gap = b.top - a.bottom
                 if (gap >= 4) {
                     counts.columnPairs++
-                    expect(a, a.centerX, a.bottom + gap / 4, "a quarter of the gap above ${b.name}, below it")
-                    expect(b, a.centerX, b.top - gap / 4, "a quarter of the gap below ${a.name}, above it")
+                    expect(a, a.centerX, a.bottom + gap / 4, "a quarter of the gap below it, above ${b.name}")
+                    expect(a, a.centerX, b.top - 1, "the last pixel row of the gap, above ${b.name}")
+                    expect(b, a.centerX, b.top, "the top pixel row, below ${a.name}")
                 }
             }
             val r = rightOf(a, keys, spacers)
@@ -152,8 +154,7 @@ class KeyHitTest {
 
     /**
      * Every integer y from the top of the first row to the bottom of the last row, on the centre line of every drawn key: exactly one key (by the hit boxes)
-     * answers it, KeyDetector returns that key, and it is the drawn key at that y or, in a gap between two rows, the upper key above the middle of the gap
-     * ((drawn bottom of the upper key + drawn top of the lower key) / 2, which belongs to the lower key) and the lower key from there on.
+     * answers it, KeyDetector returns that key, and it is the drawn key at that y or, in a gap between two rows, the upper key.
      */
     private fun sweep(kb: Keyboard, keys: List<Drawn>, counts: Counts, out: MutableList<String>) {
         val detector = detector(kb)
@@ -166,9 +167,7 @@ class KeyHitTest {
                 val inside = column.firstOrNull { it.top <= y && y < it.bottom }
                 val above = column.lastOrNull { it.bottom <= y }
                 val below = column.firstOrNull { it.top > y }
-                val expected = inside?.key ?: if (above != null && below != null && below.top - above.bottom < above.key.height) {
-                    if (y < (above.bottom + below.top) / 2) above.key else below.key
-                } else null
+                val expected = inside?.key ?: above?.takeIf { below != null && below.top - above.bottom < above.key.height }?.key
                 val owners = kb.sortedKeys.filter { !it.isSpacer && it.hitBox.contains(x, y) } // a spacer never answers a touch (KeyDetector skips it)
                 val got = detector.detectHitKey(x, y)
                 counts.sweepPoints++
@@ -239,7 +238,50 @@ class KeyHitTest {
 
     private val elements = listOf(KeyboardElement.ALPHABET, KeyboardElement.SYMBOLS, KeyboardElement.SYMBOLS_SHIFTED, KeyboardElement.NUMPAD, KeyboardElement.PHONE)
 
-    @Test fun theGapBetweenTwoRowsBelongsHalfToEachKey() = withIme { ime ->
+    @Test fun aTouchJustAboveTheNextRowStillGetsTheKeyAbove() = withIme { ime ->
+        for (locale in listOf(Locale.ENGLISH, Locale("bg"))) {
+            val kb = build(ime, locale, KeyboardElement.ALPHABET) { }
+            val detector = detector(kb)
+            val keys = kb.sortedKeys.filter { !it.isSpacer }.map { Drawn(it) }
+            var checked = 0
+            for (a in keys) {
+                val b = below(a, keys) ?: continue
+                assertEquals(a.key, detector.detectHitKey(a.centerX, b.top - 1), "${locale.language}: ${a.name} above ${b.name}")
+                checked++
+            }
+            assertTrue(checked >= 15, "${locale.language}: checked $checked keys with a key below")
+        }
+    }
+
+    /**
+     * Narrow keys with a tall gap under them: the low part of the gap is farther from the drawn key than the nearest keys reach. It still answers
+     * with the key above; a point in no key's touch area (a large space under the keys) answers with no key.
+     */
+    @Test fun theLowPartOfATallGapStillGetsTheKeyAbove() = withIme { ime ->
+        val narrow = scenarios.first { it.first == "split, spacer 2, side 3, gap 2.5" }.second
+        fun keyboard(store: (SharedPreferences.Editor) -> Unit) = build(ime, Locale.ENGLISH, KeyboardElement.ALPHABET, store)
+        val kb = keyboard(narrow)
+        val detector = detector(kb)
+        val keys = kb.sortedKeys.filter { !it.isSpacer }.map { Drawn(it) }
+        val a = keys.first { it.key.code == 'a'.code }
+        val b = below(a, keys)!!
+        assertTrue(b.top - a.bottom > a.key.width * 6 / 5, "the gap ${b.top - a.bottom} is no taller than the reach of the nearest keys")
+        assertEquals(a.key, detector.detectHitKey(a.centerX, b.top - 1))
+        assertEquals(a.key, detector.detectHitKey(a.right + 1, b.top - 1)) // the key's half of the side gap goes with it
+        // the indent before the first key of a row is both a spacer and that key's touch area: the key answers, never the spacer
+        val indent = a.key.hitBox.left + 1
+        assertTrue(kb.sortedKeys.any { it.isSpacer && it.hitBox.contains(indent, b.top - 1) }, "no spacer at $indent")
+        assertEquals(a.key, detector.detectHitKey(indent, b.top - 1))
+
+        val padded = keyboard { e -> narrow(e); slider(Settings.PREF_BOTTOM_PADDING_SCALE_PREFIX, KeyboardScaleLimits.BOTTOM_PADDING.endInclusive)(e) }
+        val low = padded.sortedKeys.filter { !it.isSpacer }.map { Drawn(it) }.first { it.key.code == Constants.CODE_SPACE }
+        val far = low.bottom + padded.mVerticalGap + 40
+        assertTrue(far < padded.mOccupiedHeight && padded.sortedKeys.none { it.hitBox.contains(low.centerX, far) }, "$far of ${padded.mOccupiedHeight}")
+        assertEquals(low.key, detector(padded).detectHitKey(low.centerX, low.bottom - 1))
+        assertEquals(null, detector(padded).detectHitKey(low.centerX, far))
+    }
+
+    @Test fun theGapUnderAKeyBelongsToThatKey() = withIme { ime ->
         val counts = Counts()
         assertEquals(emptyList(), problems(build(ime, Locale.ENGLISH, KeyboardElement.ALPHABET) { }, counts))
         assertTrue(counts.keys >= 30 && counts.columnPairs >= 15 && counts.rowPairs >= 20, "checked ${counts.keys} keys, ${counts.columnPairs} below and ${counts.rowPairs} next to each other")
@@ -259,14 +301,14 @@ class KeyHitTest {
                 for (y in listOf(172, 509)) if (y > a.bottom && y < b.top) {
                     checked.add(y)
                     val got = detector.detectHitKey(a.centerX, y)
-                    assertTrue(got == a.key || got == b.key, "$element: ${a.name} above ${b.name}: y $y at x ${a.centerX} gave ${got?.let { "${it.label ?: it.code}[${it.x},${it.y}]" }}")
+                    assertEquals(a.key, got, "$element: ${a.name} above ${b.name}: y $y at x ${a.centerX} gave ${got?.let { "${it.label ?: it.code}[${it.x},${it.y}]" }}")
                 }
             }
         }
         assertEquals(setOf(172, 509), checked) // positive control: both of these rows were reached
     }
 
-    @Test fun aTouchOnADrawnKeyGetsItAndTheGapsAreSplitAtEverySizeSetting() = withIme { ime ->
+    @Test fun aTouchOnADrawnKeyGetsItAndEveryGapHasOneOwnerAtEverySizeSetting() = withIme { ime ->
         for (locale in listOf(Locale.ENGLISH, Locale("bg"))) for ((name, store) in scenarios) for (element in elements) {
             val counts = Counts()
             val kb = build(ime, locale, element, store)

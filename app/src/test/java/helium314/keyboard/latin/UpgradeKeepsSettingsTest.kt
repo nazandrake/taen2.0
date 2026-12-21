@@ -41,7 +41,7 @@ import kotlin.test.assertTrue
 @RunWith(RobolectricTestRunner::class)
 @Config(shadows = [ShadowLocaleManagerCompat::class, ShadowInputMethodManager2::class, ShadowInputMethodService::class, ShadowFacilitator2::class])
 class UpgradeKeepsSettingsTest {
-    private val taenCodes = (5..8) + (9..21) // 1.0.0 to 1.1.0, then 2.0.0 to the version under test
+    private val taenCodes = (5..8) + (9..22) // 1.0.0 to 1.1.0, then 2.0.0 to the version under test
 
     private fun withIme(block: (LatinIME) -> Unit) {
         Privacy.forgetCachedState()

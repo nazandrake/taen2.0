@@ -1,16 +1,27 @@
 # Changelog
 
-## Unreleased
+## 2.0.13
 
-- New Refine key (Settings > Toolbar, off until you turn it on): one press fixes spelling, capitals and the final question mark or full stop of
-  the text before the cursor, with the keyboard's own dictionaries and no network. It works in Bulgarian and English only; for other languages
-  it does nothing. A word is respelled only when the choice is clear; English "i" becomes "I". It is one edit: in many apps one undo gives the
-  old text back, and some apps merge it with the typing just before, and some have no undo. Nothing is stored or learned.
-- Нов клавиш „Поправяне на текста“ (Настройки > Лента с инструменти, изключен, докато не го включите): едно натискане поправя правописа, главните
-  букви и въпросителния знак или точката в края на текста пред курсора, със собствените речници на клавиатурата и без мрежа. Работи само на
-  български и английски; за другите езици не прави нищо. Дума се поправя само когато изборът е ясен; английското „i“ става „I“. Промяната е
-  една: в много приложения една отмяна връща стария текст, а някои приложения я сливат с въведеното малко преди това, а някои нямат отмяна. Нищо не се записва и
-  не се научава.
+- A touch just below a key types that key again, as before 2.0.12: that version gave the lower half of the gap under a key to the row below, so a
+  low touch typed the letter below.
+- New Refine key (Settings > Toolbar, off until you turn it on) fixes spelling, capitals and the final mark in Bulgarian and English.
+- Докосване малко под клавиш пак въвежда този клавиш, както преди 2.0.12: тази версия даде долната половина на разстоянието под клавиша на
+  долния ред и ниско докосване въвеждаше буквата отдолу.
+- Нов клавиш „Поправяне на текста“ (Настройки > Лента с инструменти, изключен, докато не го включите) за български и английски.
+
+Details:
+
+- Touch areas: the area of a key reaches down to the drawn top of the next row again, as in 2.0.11, so its centre is below the centre of the
+  drawn key. The keys look the same. With narrow keys and a large gap (split keyboard) the low part of the gap now answers too. This also
+  moves the point the auto-correction expects a tap at (it is taken from the touch area) back to where it was. Tested with the layout code
+  (KeyHitTest) over a range of size settings, with the number row, split keyboard and one-handed mode, in English and Bulgarian.
+- Refine: one press fixes the text before the cursor with the keyboard's own dictionaries and no network; for other languages it does nothing.
+  A word is respelled only when the choice is clear; English "i" becomes "I". It is one edit: in many apps one undo gives the old text back, some
+  apps merge it with the typing just before, and some have no undo. Nothing is stored or learned.
+- Поправяне на текста: едно натискане поправя правописа, главните букви и въпросителния знак или точката в края на текста пред курсора, със
+  собствените речници на клавиатурата и без мрежа; за другите езици не прави нищо. Дума се поправя само когато изборът е ясен; английското „i“
+  става „I“. Промяната е една: в много приложения една отмяна връща стария текст, а някои приложения я сливат с въведеното малко преди това, а
+  някои нямат отмяна. Нищо не се записва и не се научава.
 
 ## 2.0.12
 
