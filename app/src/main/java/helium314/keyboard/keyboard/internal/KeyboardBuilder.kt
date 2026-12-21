@@ -251,36 +251,14 @@ open class KeyboardBuilder<KP : KeyboardParams>(protected val mContext: Context,
         // (though in the end we could just not touch it at all, final used value is the same as the one before resetting)
         mCurrentY = 0
         startKeyboard()
-        val builtRows = ArrayList<List<Key>>()
         for (row in keysInRows) {
             startRow()
-            val keys = ArrayList<Key>(row.size)
             for (keyParams in row) {
-                val key = keyParams.createKey()
-                keys.add(key)
-                endKey(key)
+                endKey(keyParams.createKey())
             }
-            if (keys.isNotEmpty()) builtRows.add(keys)
             endRow()
         }
-        splitGapsBetweenRows(builtRows)
         endKeyboard()
-    }
-
-    /**
-     * A key is drawn at the top of its row, with the vertical gap below it, and its touch area is the whole row. The border between the touch areas of
-     * two rows moves to the middle between the drawn bottom of the upper row and the drawn top of the lower row, as the gap at the side of a key is split.
-     * Each border is computed once and both rows get that value, so no pixel row between two keys answers no key (and none answers two).
-     * The top edge of the first row and the bottom edge of the last row stay as they are.
-     */
-    private fun splitGapsBetweenRows(rows: List<List<Key>>) {
-        for (i in 0 until rows.size - 1) {
-            val upper = rows[i].first()
-            val lower = rows[i + 1].first()
-            val border = (upper.y + upper.height + lower.y) / 2
-            rows[i].forEach { it.setTouchBorderBelow(border) }
-            rows[i + 1].forEach { it.setTouchBorderAbove(border) }
-        }
     }
 
     companion object {

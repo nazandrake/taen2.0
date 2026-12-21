@@ -100,6 +100,19 @@ public class KeyDetector {
                 primaryKey = key;
             }
         }
-        return primaryKey;
+        return primaryKey != null ? primaryKey : keyAboveInGap(touchX, touchY);
+    }
+
+    /**
+     * The nearest keys reach only a fixed number of key widths past a drawn key. With narrow keys and a tall gap between rows the low part of
+     * the gap is farther than that: the key whose touch area has the point still answers.
+     */
+    private Key keyAboveInGap(final int x, final int y) {
+        for (final Key key : mKeyboard.getSortedKeys()) {
+            if (!key.isSpacer() && key.isOnKey(x, y)) {
+                return key;
+            }
+        }
+        return null;
     }
 }
