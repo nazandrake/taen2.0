@@ -345,6 +345,32 @@ class NegativeControlTest(unittest.TestCase):
         self.assertEqual(r.returncode, 1)
         self.assertIn("app/src/main/assets/other.txt:1: [ai-tool]", r.stdout)
 
+    def test_shipped_allow_entry_permits_the_corpus_name_in_release_notes(self):
+        label = "release-123-body.txt"
+        repo = make_repo({})
+        write(repo, label, "Counts from %s OpenSubtitles2018.\n" % j("OP", "US"))
+        r = check(repo, "--text", label)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
+    def test_the_release_notes_entry_permits_only_the_all_capitals_corpus_name_there(self):
+        name = j("OP", "US")
+        other_case = name.capitalize()
+        tool = j("Cla", "ude")
+        label = "release-123-body.txt"
+        repo = make_repo({})
+        write(repo, label, "%s counts.\nMade with %s %s 9.\n" % (name, tool, other_case))
+        r = check(repo, "--text", label)
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertEqual(r.stdout.splitlines(), [
+            "release-123-body.txt:2: [ai-tool] " + tool,
+            "release-123-body.txt:2: [ai-tool] " + other_case,
+        ])
+        for elsewhere in ("pr-7-body.txt", "release-123-name.txt", "note.txt"):
+            write(repo, elsewhere, name + "\n")
+            r = check(repo, "--text", elsewhere)
+            self.assertEqual(r.returncode, 1, elsewhere + ": " + r.stdout + r.stderr)
+            self.assertEqual(r.stdout.splitlines(), ["%s:1: [ai-tool] %s" % (elsewhere, name)])
+
     def test_negative_control_is_live_a_bad_word_in_the_same_tree_fails(self):
         repo = make_repo({"src/Sample.kt": fixture("sample.kt") + "// " + TASK_ID + "\n"})
         r = check(repo)
